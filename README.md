@@ -2,6 +2,96 @@
 
 数据库课程期末项目。患者预约门诊，医生完成接诊并填写就诊记录，患者查看本人记录，管理员维护排班及查看统计。开发和演示使用模拟数据。
 
+## 本地启动（Windows PowerShell）
+
+当前骨架已提供健康检查、演示登录、身份查询和退出。启动这些功能无需部署 MySQL 或 MongoDB。下文的预约与统计接口是待实现的开发约定。
+
+从仓库根目录运行：
+
+~~~powershell
+Set-Location backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_hex(32))"
+notepad .env
+~~~
+
+在本地 .env 填入生成的 SECRET_KEY，自设 DEMO_PASSWORD，将 DEMO_AUTH 设为 1。本地 HTTP 使用 SESSION_COOKIE_SECURE=0。提交时保留 .env.example，实际 .env 由 Git 忽略。
+
+~~~powershell
+.\.venv\Scripts\python.exe -m flask --app app run --debug
+~~~
+
+打开 http://127.0.0.1:5000/api/health，预期返回 {"data":{"status":"ok"}}。演示账号为 patient_demo、doctor_demo、admin_demo，共用各自本地配置的演示密码。前端本地开发可将 /api 代理到 http://127.0.0.1:5000。
+
+另开 PowerShell 验收医生登录、会话及退出：
+
+~~~powershell
+$api = 'http://127.0.0.1:5000/api'
+$body = @{
+    username = 'doctor_demo'
+    password = (Read-Host '输入本地演示密码')
+} | ConvertTo-Json
+
+Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body $body -SessionVariable clinicSession
+Invoke-RestMethod "$api/auth/me" -WebSession $clinicSession
+(Invoke-WebRequest "$api/auth/logout" -Method Post -WebSession $clinicSession -UseBasicParsing).StatusCode
+Invoke-RestMethod "$api/auth/me" -WebSession $clinicSession
+~~~
+
+预期前两次请求均返回 DOCTOR，退出返回 204，最后一次请求返回 HTTP 401。会话保存在本地后端进程中，服务重启后需要重新登录。
+
+## 两项 MySQL 查询的开发约定
+
+以下采用复数表名和蛇形数据库字段名。各表 id 为 BIGINT 主键，数据库外键与对应 id 同类型。对外 JSON 中的 ID 统一用字符串。样例是后续初始化脚本需要覆盖的逻辑数据，建表时可按其他必填字段补齐模拟值。
+
+| 表 | 查询所需字段 |
+| --- | --- |
+| departments | id、name |
+| doctors | id、department_id（关联 departments.id）、name |
+| schedules | id、doctor_id（关联 doctors.id）、schedule_date（DATE）、start_time 和 end_time（TIME）、remaining_slots（整数）、enabled（布尔值） |
+| appointments | id、schedule_id（关联 schedules.id）、status（BOOKED、CANCELLED、COMPLETED） |
+
+### 按科室和日期查询可预约号源
+
+- 接口为 GET /api/schedules/available，departmentId、date 均必填。关联 schedules → doctors → departments，按科室及排班日期筛选。
+- 只返回启用、剩余号源大于 0 且排班开始时刻严格晚于当前时刻的记录，时间按 Asia/Shanghai 比较。按开始时间、排班 ID 升序，时间返回 HH:mm。
+- 验收时将业务时钟固定为 2026-12-25 10:00（上海时间）。用真实时钟演示时，将样例日期和时段相对于当前时间调整。
+
+| 排班 ID | 科室 ID | 日期 | 时段 | 启用 | 余量 | 预期 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 101 | 3 | 2026-12-25 | 11:00–11:30 | 是 | 2 | 返回 |
+| 102 | 3 | 2026-12-25 | 11:30–12:00 | 是 | 0 | 已满 |
+| 103 | 3 | 2026-12-25 | 13:00–13:30 | 否 | 3 | 已停用 |
+| 104 | 3 | 2026-12-25 | 09:30–10:00 | 是 | 2 | 已开始 |
+| 105 | 4 | 2026-12-25 | 11:00–11:30 | 是 | 2 | 科室不同 |
+| 106 | 3 | 2026-12-26 | 11:00–11:30 | 是 | 2 | 日期不同 |
+
+准备科室 3「内科」、科室 4「外科」，各关联一位医生。查询 departmentId=3、date=2026-12-25 应只返回 scheduleId="101"。
+
+### 按周和科室统计预约量及取消率
+
+- 接口为 GET /api/admin/appointment-stats，startDate 和 endDate 必填，可选 departmentId。先按排班日期筛选，包含 startDate、排除 endDate。
+- 关联 appointments → schedules → doctors → departments。周起点为周一，按周起点、科室编号及名称分组。预约总量为组内预约记录数，取消数为状态为 CANCELLED 的记录数，取消率为取消数除以预约总量。没有预约的分组省略。
+- 使用上表排班，给排班 101 加入 4 条预约，状态依次为 BOOKED、BOOKED、COMPLETED、CANCELLED。用不同模拟患者填充预约。给排班 105 加入 1 条 BOOKED，用于验证科室筛选。另建科室 3 在 2026-12-28 的排班并加入 1 条 BOOKED，用于验证结束日期排除。
+- 查询 startDate=2026-12-21、endDate=2026-12-28、departmentId=3，预期只返回下面这一组。
+
+~~~json
+{
+  "data": [
+    {
+      "weekStart": "2026-12-21",
+      "departmentId": "3",
+      "departmentName": "内科",
+      "totalCount": 4,
+      "cancelledCount": 1,
+      "cancelRate": 0.25
+    }
+  ]
+}
+~~~
+
 ## 数据分工
 
 - MySQL 管理账号、患者、医生、科室、排班和预约，由组员 2 主负责。
