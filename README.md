@@ -6,6 +6,20 @@
 
 当前骨架已提供健康检查、演示登录、身份查询和退出。启动这些功能无需部署 MySQL 或 MongoDB。下文的预约与统计接口是待实现的开发约定。
 
+## 组员 2 的冻结设计交付物
+
+数据库设计已经完成内部 v0 → v1 → v2 → final 迭代。队友开发时只依据最终文件，不依据中间版本：
+
+- [设计迭代记录](docs/design/00-design-iteration-log.md)
+- [最终设计与关系模式](docs/design/04-final-design.md)
+- [最终 E-R 图源文件](docs/design/06-final-er.mmd)
+- [队友交付清单](docs/design/05-team-handoff.md)
+- [MySQL 建表脚本](backend/sql/schema.sql)
+- [MySQL 演示数据](backend/sql/seed.sql)
+- [MySQL 与 API 字段契约](backend/docs/mysql-contract.md)
+
+建表脚本面向 MySQL 8.0+。先选择目标数据库，再依次执行 `backend/sql/schema.sql` 和 `backend/sql/seed.sql`。演示数据默认密码为 `clinic123`；脚本使用固定 ID，便于接口验收和 MongoDB 跨组联调。
+
 从仓库根目录运行：
 
 ~~~powershell

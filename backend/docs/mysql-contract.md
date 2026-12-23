@@ -1,0 +1,162 @@
+# MySQL 与后端接口契约
+
+本文档是组员 2 的冻结交付物。开发时以本文档和 `backend/sql/schema.sql` 为准；`docs/design/01` 至 `03` 只用于报告中的设计迭代说明。
+
+## 1. 全局约定
+
+- 数据库：MySQL 8.0+，存储引擎 InnoDB，字符集 `utf8mb4`。
+- 时间：业务时区为 `Asia/Shanghai`，数据库连接设置 `time_zone = '+08:00'`。
+- API 前缀：所有路径加 `/api`。
+- ID：数据库使用 `BIGINT`，JSON 和 MongoDB 的 `appointment_id` 统一使用十进制字符串。
+- 日期：`YYYY-MM-DD`；时间：`HH:mm`；时间区间包含开始日期，不包含结束日期。
+- 常见响应：成功为 `{"data": ...}`；失败为 `{"code": "...", "message": "..."}`。
+
+## 2. 表字段契约
+
+### users
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT | 用户账号主键 |
+| username | VARCHAR(64) | 登录名，唯一 |
+| password_hash | VARCHAR(255) | Werkzeug 等兼容的密码哈希 |
+| role | ENUM | `PATIENT`、`DOCTOR`、`ADMIN` |
+| display_name | VARCHAR(100) | 页面展示名 |
+
+### patients
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT | 患者主键 |
+| user_id | BIGINT | 唯一关联 `users.id` |
+| phone | VARCHAR(32) | 可为空 |
+
+### departments
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT | 科室主键 |
+| name | VARCHAR(100) | 科室名，唯一 |
+
+### doctors
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT | 医生主键 |
+| user_id | BIGINT | 唯一关联 `users.id` |
+| department_id | BIGINT | 所属科室 |
+| license_no | VARCHAR(64) | 执业证号，唯一 |
+| title | VARCHAR(64) | 职称 |
+| enabled | BOOLEAN | 是否允许新建排班 |
+
+### schedules
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT | 排班主键 |
+| doctor_id | BIGINT | 负责医生 |
+| schedule_date | DATE | 排班日期 |
+| start_time/end_time | TIME | 时段，必须开始早于结束 |
+| total_slots | INT | 总号源，必须大于 0 |
+| remaining_slots | INT | 剩余号源，必须不超过总号源 |
+| enabled | BOOLEAN | 停用后不接受新预约，但保留历史 |
+
+### appointments
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| id | BIGINT | 预约主键 |
+| patient_id | BIGINT | 预约患者 |
+| schedule_id | BIGINT | 目标排班 |
+| status | ENUM | `BOOKED`、`CANCELLED`、`COMPLETED` |
+| created_at | DATETIME(6) | 创建时间 |
+| cancelled_at | DATETIME(6) | 取消时间，仅取消状态非空 |
+| completed_at | DATETIME(6) | 完成时间，仅完成状态非空 |
+
+数据库用生成列和唯一索引限制同一患者对同一排班最多一个 `BOOKED` 预约。取消后旧记录保留，新预约可以重新创建。
+
+## 3. 状态和事务规则
+
+```text
+BOOKED -> CANCELLED   患者本人、排班尚未开始
+BOOKED -> COMPLETED   负责医生、排班已经开始
+CANCELLED / COMPLETED 为终态
+```
+
+### 创建预约
+
+必须在一个事务中完成：
+
+1. `SELECT ... FROM schedules WHERE id = ? FOR UPDATE` 锁定排班。
+2. 检查 `enabled = true`、排班尚未开始、`remaining_slots > 0`。
+3. 检查患者对该排班没有有效 `BOOKED` 预约。
+4. `UPDATE schedules SET remaining_slots = remaining_slots - 1`。
+5. 插入 `appointments(status='BOOKED')`。
+6. 提交事务。
+
+号源不足返回 `409 NO_SLOTS`；唯一索引冲突返回 `409 DUPLICATE_APPOINTMENT`。
+
+### 取消预约
+
+必须在一个事务中完成：
+
+1. 锁定预约行，并确认预约属于当前患者且状态为 `BOOKED`。
+2. 锁定对应排班，确认排班尚未开始。
+3. 更新预约为 `CANCELLED` 并写入 `cancelled_at`。
+4. `remaining_slots = remaining_slots + 1`，但不得超过 `total_slots`。
+5. 提交事务。
+
+重复取消不再次增加号源；完成后的预约不能取消。
+
+### 调整排班总号源
+
+管理员修改 `total_slots` 时必须保证新总数不小于已占用号源数：
+
+```text
+occupied_slots = total_slots - remaining_slots
+new_remaining_slots = new_total_slots - occupied_slots
+```
+
+启用排班与同一医生同一天的其他启用排班不得重叠。该规则需要在事务中查询并发锁定后由应用层判断，MySQL 普通唯一索引无法表达时间区间重叠。
+
+## 4. API 交付边界
+
+| 方法 | 路径 | 角色 | 请求 | 成功返回 |
+| --- | --- | --- | --- | --- |
+| GET | `/departments` | PATIENT/ADMIN | 无 | `departmentId, name` |
+| GET | `/doctors?departmentId=3` | ADMIN | 科室 ID | `doctorId, doctorName` |
+| GET | `/schedules/available?departmentId=3&date=2026-12-25` | PATIENT | 科室、日期 | 排班、医生、余量 |
+| POST | `/appointments` | PATIENT | `{scheduleId}` | `appointmentId, status` |
+| GET | `/appointments/me?status=BOOKED` | PATIENT | 可选状态 | 本人预约详情 |
+| POST | `/appointments/{id}/cancel` | PATIENT | 无 | `appointmentId, status` |
+| GET | `/doctor/appointments?date=2026-12-25` | DOCTOR | 日期、可选状态 | 本人接诊清单 |
+| POST | `/appointments/{id}/complete` | DOCTOR | 无 | `appointmentId, status` |
+| GET | `/admin/schedules` | ADMIN | 可选筛选条件 | 排班列表 |
+| POST | `/admin/schedules` | ADMIN | 医生、日期、时间、总号源 | 新排班，HTTP 201 |
+| PATCH | `/admin/schedules/{id}` | ADMIN | `totalSlots` 或 `enabled` | 更新后的排班 |
+| GET | `/admin/appointment-stats` | ADMIN | `startDate, endDate` | 周、科室、预约统计 |
+
+患者预约列表中至少返回：`appointmentId, departmentId, departmentName, doctorId, doctorName, date, startTime, endTime, status`。
+
+可预约号源列表中至少返回：`scheduleId, doctorName, startTime, endTime, remainingSlots`。
+
+## 5. 错误码
+
+| HTTP | code | 使用场景 |
+| --- | --- | --- |
+| 400 | `INVALID_INPUT` | 参数格式、缺失或数值非法 |
+| 401 | `UNAUTHENTICATED` | 未登录或会话过期 |
+| 401 | `INVALID_CREDENTIALS` | 账号或密码错误 |
+| 403 | `FORBIDDEN` | 角色或资源归属不匹配 |
+| 404 | `NOT_FOUND` | 排班、预约或医生不存在 |
+| 409 | `NO_SLOTS` | 排班已满或不可预约 |
+| 409 | `DUPLICATE_APPOINTMENT` | 已存在有效预约 |
+| 409 | `INVALID_STATE` | 状态流转不允许 |
+| 409 | `SCHEDULE_CONFLICT` | 医生排班时间重叠 |
+
+## 6. 跨组联调约定
+
+- 组员 3 的 MongoDB 文档字段使用 `appointmentId`，值为字符串，例如 `"1001"`。
+- MongoDB 对 `appointmentId` 建立唯一索引，每个预约最多一份就诊记录。
+- 访问就诊记录前，先用 MySQL 校验预约存在、患者/医生归属和预约状态，再访问 MongoDB。
+- 组员 4 只依赖本文件中的接口字段，不直接依赖 MySQL 表名。
