@@ -5,6 +5,7 @@ from flask import Flask
 
 from .auth import auth
 from .booking import booking
+from .databases import configure_databases
 from .queries import queries
 from .visits import visits
 
@@ -34,6 +35,7 @@ def create_app():
 
     # 单进程开发用的会话存储。退出时可以在服务端撤销会话。
     app.extensions["clinic_sessions"] = {}
+    configure_databases(app)
 
     for module in (auth, booking, visits, queries):
         app.register_blueprint(module, url_prefix="/api")
