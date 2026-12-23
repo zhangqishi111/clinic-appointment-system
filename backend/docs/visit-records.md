@@ -90,16 +90,72 @@
 | 409 | `INVALID_STATE` | 医生尝试对 `BOOKED` 或 `CANCELLED` 预约保存记录 |
 | 503 | `DATABASE_UNAVAILABLE` | 访问所需的数据库失败 |
 
-## 初始化
+## 部署与运行
 
-1. 使用组员 2 已初始化的项目 MySQL 数据库，确认存在[样例数据](../sql/seed.sql)中的预约 1003。后端连接账号需要能查询 `appointments`、`schedules`、`patients` 和 `users`。从空库开始时，请先与组员 2 确认建表版本。当前[建表脚本](../sql/schema.sql)在 MySQL 8.0.45 上实测报错 1215，原因是预约表的生成列依赖了配置级联更新的外键列。
-2. 按[项目启动说明](../../README.md)安装后端依赖并创建 `backend/.env`。填入实际的 `MYSQL_*`、`MONGODB_URI` 和 `MONGODB_DATABASE`。本机 MongoDB 的默认地址为 `mongodb://127.0.0.1:27017`。MongoDB 账号需要有权为 `medical_records` 创建索引并读写文档。
-3. 在 `backend` 目录运行下面两条命令。初始化会核对 MySQL 中已完成的模拟预约 1003，为 `appointmentId` 创建唯一索引，并导入对应的模拟就诊记录。重复运行会保留已有记录。
+| 组件 | 本地实测环境 |
+| --- | --- |
+| 操作系统和 Python | Windows 11、Python 3.13.5 |
+| 后端依赖 | Flask 3.1.3、python-dotenv 1.2.4、PyMySQL 1.2.4、PyMongo 4.20.3 |
+| MySQL 8.0.45 | `127.0.0.1:3306`，库名 `clinic_appointment` |
+| MongoDB 9.0.9 | `127.0.0.1:27017`，库名 `clinic_visit_3306`，集合 `medical_records` |
+| Flask | `http://127.0.0.1:5002`，接口统一使用 `/api` 前缀 |
+
+### MySQL 数据初始化
+
+确认本机 MySQL 和 MongoDB 服务已启动。从仓库根目录启动 MySQL 客户端并以管理员账号连接 `3306`。空库按以下顺序建表和导入样例。用相对路径可以避免 Windows MySQL 客户端读取含中文的绝对路径失败。
+
+```sql
+CREATE DATABASE IF NOT EXISTS clinic_appointment
+    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE clinic_appointment;
+source backend/sql/schema.sql
+source backend/sql/seed.sql
+SELECT id, patient_id, schedule_id, status FROM appointments WHERE id = 1003;
+```
+
+原来的 `schema.sql` 在 MySQL 8.0.45 从空库创建 `appointments` 表时会报 `1215 Cannot add foreign key constraint`。原因是原来的生成列依赖了两个配置级联更新的外键字段。本地已修改 [schema.sql](../sql/schema.sql)，让生成列 `active_booking` 只依赖 `status`，并用 `(patient_id, schedule_id, active_booking)` 建立联合唯一索引。修改后实测从空库创建了 6 张表并导入 8 条预约。预约 1003 的患者 ID 为 3，排班 ID 为 101，状态为 `COMPLETED`。小组从空库部署时，请使用包含这项修复的建表脚本。
+
+后端使用项目库的专用账号。接诊清单与就诊记录接口需要查询 `appointments`、`schedules`、`patients` 和 `users`。MongoDB 连接需要能创建索引并读写 `medical_records` 集合。
+
+### 后端依赖与连接配置
+
+从仓库根目录打开 PowerShell，已有虚拟环境时可直接安装依赖。
+
+```powershell
+Set-Location backend
+if (-not (Test-Path .venv)) { python -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+在本地 `backend/.env` 填写下面的配置。示例中的账号、密码和会话密钥使用本机实际值，`SECRET_KEY` 可用 `python -c "import secrets; print(secrets.token_hex(32))"` 生成。
+
+```dotenv
+SECRET_KEY=<本地生成的会话密钥>
+DEMO_AUTH=1
+DEMO_PASSWORD=<本地演示登录密码>
+SESSION_COOKIE_SECURE=0
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=<本地项目数据库账号>
+MYSQL_PASSWORD=<本地项目数据库密码>
+MYSQL_DATABASE=clinic_appointment
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DATABASE=clinic_visit_3306
+```
+
+### MongoDB 初始化与后端启动
+
+在 `backend` 目录运行初始化命令。它会在 MySQL 中核对已完成的预约 1003，在 MongoDB 为 `appointmentId` 创建唯一索引并导入模拟记录。重复执行会保留该预约已保存的记录。初始化成功后再启动 Flask。
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app visits init-db
-.\.venv\Scripts\python.exe -m flask --app app run --debug
+if ($LASTEXITCODE -eq 0) {
+    .\.venv\Scripts\python.exe -m flask --app app run --host 127.0.0.1 --port 5002
+}
 ```
+
+访问 `http://127.0.0.1:5002/api/health`，实测返回 `{"data":{"status":"ok"}}`。接口演示使用 `doctor_demo`（医生 7）和 `patient_demo_3`（患者 3），两者均使用本地 `DEMO_PASSWORD`。
 
 ## 联调验收
 

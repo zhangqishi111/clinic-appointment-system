@@ -91,17 +91,11 @@ CREATE TABLE IF NOT EXISTS appointments (
     cancelled_at DATETIME(6) NULL,
     completed_at DATETIME(6) NULL,
     -- 只有 BOOKED 预约参与唯一性约束；取消后允许患者重新预约同一排班。
-    active_patient_schedule VARCHAR(100)
-        GENERATED ALWAYS AS (
-            CASE
-                WHEN status = 'BOOKED'
-                THEN CONCAT(patient_id, ':', schedule_id)
-                ELSE NULL
-            END
-        ) STORED,
+    active_booking TINYINT
+        GENERATED ALWAYS AS (CASE WHEN status = 'BOOKED' THEN 1 ELSE NULL END) STORED,
     PRIMARY KEY (id),
     UNIQUE KEY uk_appointments_active_patient_schedule
-        (active_patient_schedule),
+        (patient_id, schedule_id, active_booking),
     KEY idx_appointments_patient_status
         (patient_id, status, created_at),
     KEY idx_appointments_schedule_status
