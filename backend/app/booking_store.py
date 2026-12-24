@@ -162,9 +162,9 @@ def reserve(cur, patient, schedule):
         invalid_state("排班已停用或已开始")
     if not row["remaining_slots"]:
         raise BookingError(409, "NO_SLOTS", "该排班号源已满")
+    # 直接使用有效预约唯一键；已取消记录的 active_schedule_id 为 NULL。
     cur.execute("""
-        SELECT id FROM appointments WHERE patient_id = %s AND schedule_id = %s
-          AND status IN ('BOOKED', 'COMPLETED') LIMIT 1
+        SELECT id FROM appointments WHERE patient_id = %s AND active_schedule_id = %s
     """, (patient, schedule))
     if cur.fetchone():
         raise duplicate()

@@ -185,6 +185,38 @@ class BookingTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=len(requests)) as pool:
             return list(pool.map(send, requests))
 
+    def test_stale_read_counterexample(self):
+        # 反例仅限随机测试库：两个事务先普通读，再各自写回旧值减一。
+        key = self.data(self.create("2027-01-16"), 201)["scheduleId"]
+        with self.app.app_context(), connect_mysql() as first, connect_mysql() as second:
+            with first.cursor() as a, second.cursor() as b:
+                def read_slots(cur):
+                    cur.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+                    cur.execute("START TRANSACTION")
+                    cur.execute("SELECT remaining_slots FROM schedules WHERE id=%s", (key,))
+                    return cur.fetchone()["remaining_slots"]
+
+                def stale_write(cur, patient, remaining):
+                    cur.execute("UPDATE schedules SET remaining_slots=%s WHERE id=%s",
+                                (remaining - 1, key))
+                    cur.execute("INSERT INTO appointments (patient_id,schedule_id) VALUES (%s,%s)",
+                                (patient, key))
+
+                left, right = read_slots(a), read_slots(b)
+                self.assertEqual((left, right), (1, 1))
+                stale_write(a, 1, left)
+                first.commit()
+                try:
+                    stale_write(b, 3, right)
+                    b.execute("""
+                        SELECT total_slots, remaining_slots,
+                               (SELECT COUNT(*) FROM appointments WHERE schedule_id=%s) AS booked
+                        FROM schedules WHERE id=%s
+                    """, (key, key))
+                    self.assertEqual(b.fetchone(), {"total_slots": 1, "remaining_slots": 0, "booked": 2})
+                finally:
+                    second.rollback()  # 观察完即回滚，不提交超订状态。
+
     def test_race_last_slot(self):
         day = "2027-01-06"
         key = self.data(self.create(day), 201)["scheduleId"]
