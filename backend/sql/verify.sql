@@ -42,7 +42,7 @@ LEFT JOIN (
     GROUP BY schedule_id
 ) a ON a.schedule_id = s.id;
 
--- 4. 就诊记录联调：1003，患者 1，医生 7，COMPLETED。
+-- 4. 就诊记录联调：1003，患者 3，医生 7，COMPLETED。
 SELECT CAST(a.id AS CHAR) AS appointmentId, CAST(a.patient_id AS CHAR) AS patientId,
        CAST(s.doctor_id AS CHAR) AS doctorId, u.display_name AS patientName, a.status
 FROM appointments a

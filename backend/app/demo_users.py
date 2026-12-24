@@ -10,6 +10,13 @@ DEMO_IDENTITIES = {
         "patientId": "1",
         "doctorId": None,
     },
+    "patient_demo_3": {
+        "userId": "5",
+        "role": "PATIENT",
+        "displayName": "王患者",
+        "patientId": "3",
+        "doctorId": None,
+    },
     "doctor_demo": {
         "userId": "2",
         "role": "DOCTOR",

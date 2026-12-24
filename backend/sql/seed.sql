@@ -68,13 +68,13 @@ VALUES
     (107, 7, '2026-12-28', '11:00:00', '11:30:00', 2, 1, TRUE)
 ON DUPLICATE KEY UPDATE id = schedules.id;
 
--- 固定时钟 2026-12-25 10:00：演示患者可约 101、取消 1001、查看已完成的 1003。
+-- 固定时钟 2026-12-25 10:00：patient_demo 可约 101、取消 1001；patient_demo_3 可查看 1003。
 INSERT INTO appointments
     (id, patient_id, schedule_id, status, created_at, cancelled_at, completed_at)
 VALUES
     (1001, 1, 102, 'BOOKED',    '2026-12-20 09:00:00', NULL, NULL),
     (1002, 2, 101, 'BOOKED',    '2026-12-20 09:01:00', NULL, NULL),
-    (1003, 1, 104, 'COMPLETED', '2026-12-20 09:02:00', NULL, '2026-12-25 09:50:00'),
+    (1003, 3, 104, 'COMPLETED', '2026-12-20 09:02:00', NULL, '2026-12-25 09:50:00'),
     (1004, 4, 101, 'CANCELLED', '2026-12-20 09:03:00', '2026-12-21 08:00:00', NULL),
     (1007, 5, 105, 'BOOKED',    '2026-12-20 09:06:00', NULL, NULL),
     (1008, 2, 107, 'BOOKED',    '2026-12-20 09:07:00', NULL, NULL)
