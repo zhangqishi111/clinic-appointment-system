@@ -1,5 +1,5 @@
 -- 门诊预约与就诊记录管理系统 MySQL schema
--- 目标版本：MySQL 8.0+
+-- 目标版本：MySQL 8.0.16+，要求执行 CHECK 约束。
 -- 执行前请先 USE 目标数据库。本文件不创建数据库本身。
 
 SET NAMES utf8mb4;
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS doctors (
     UNIQUE KEY uk_doctors_user (user_id),
     UNIQUE KEY uk_doctors_license (license_no),
     KEY idx_doctors_department_enabled (department_id, enabled, id),
+    CONSTRAINT chk_doctors_enabled CHECK (enabled IN (0, 1)),
     CONSTRAINT fk_doctors_user
         FOREIGN KEY (user_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
@@ -76,7 +77,10 @@ CREATE TABLE IF NOT EXISTS schedules (
     CONSTRAINT fk_schedules_doctor
         FOREIGN KEY (doctor_id) REFERENCES doctors(id)
         ON UPDATE CASCADE ON DELETE RESTRICT,
-    CONSTRAINT chk_schedules_time CHECK (start_time < end_time),
+    CONSTRAINT chk_schedules_enabled CHECK (enabled IN (0, 1)),
+    CONSTRAINT chk_schedules_time CHECK (
+        start_time >= '00:00:00' AND start_time < end_time AND end_time < '24:00:00'
+    ),
     CONSTRAINT chk_schedules_total_slots CHECK (total_slots > 0),
     CONSTRAINT chk_schedules_remaining_slots
         CHECK (remaining_slots <= total_slots)
@@ -90,22 +94,23 @@ CREATE TABLE IF NOT EXISTS appointments (
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     cancelled_at DATETIME(6) NULL,
     completed_at DATETIME(6) NULL,
-    -- 只有 BOOKED 预约参与唯一性约束；取消后允许患者重新预约同一排班。
-    active_booking TINYINT
-        GENERATED ALWAYS AS (CASE WHEN status = 'BOOKED' THEN 1 ELSE NULL END) STORED,
+    -- 取消释放唯一键；已接诊仍占号。生成列只读，应用无需传入。
+    active_schedule_id BIGINT UNSIGNED
+        GENERATED ALWAYS AS (CASE WHEN status <> 'CANCELLED' THEN schedule_id END) STORED,
     PRIMARY KEY (id),
     UNIQUE KEY uk_appointments_active_patient_schedule
-        (patient_id, schedule_id, active_booking),
+        (patient_id, active_schedule_id),
     KEY idx_appointments_patient_status
         (patient_id, status, created_at),
     KEY idx_appointments_schedule_status
         (schedule_id, status),
     CONSTRAINT fk_appointments_patient
         FOREIGN KEY (patient_id) REFERENCES patients(id)
-        ON UPDATE CASCADE ON DELETE RESTRICT,
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
+    -- schedule_id 是存储生成列的基础列，禁止级联更新。
     CONSTRAINT fk_appointments_schedule
         FOREIGN KEY (schedule_id) REFERENCES schedules(id)
-        ON UPDATE CASCADE ON DELETE RESTRICT,
+        ON UPDATE RESTRICT ON DELETE RESTRICT,
     CONSTRAINT chk_appointments_timestamps CHECK (
         (status = 'BOOKED' AND cancelled_at IS NULL AND completed_at IS NULL)
         OR (status = 'CANCELLED' AND cancelled_at IS NOT NULL AND completed_at IS NULL)

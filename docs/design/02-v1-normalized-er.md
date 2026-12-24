@@ -8,6 +8,8 @@
 
 ```mermaid
 erDiagram
+    accTitle: 门诊预约 v1 概念模型
+    accDescr: 账号分离出患者或医生档案，预约关联独立的就诊记录。
     USER_ACCOUNT ||--o| PATIENT : has_profile
     USER_ACCOUNT ||--o| DOCTOR : has_profile
     DEPARTMENT ||--o{ DOCTOR : employs
@@ -25,12 +27,12 @@ erDiagram
     }
     PATIENT {
         bigint id PK
-        bigint user_id FK UK
+        bigint user_id FK, UK
         varchar phone
     }
     DOCTOR {
         bigint id PK
-        bigint user_id FK UK
+        bigint user_id FK, UK
         bigint department_id FK
         varchar license_no UK
         varchar title
@@ -59,14 +61,14 @@ erDiagram
         datetime completed_at
     }
     VISIT_RECORD {
-        string appointment_id UK
-        string chief_complaint
-        string[] exam_items
-        string follow_up_notes
+        string appointmentId UK
+        string chiefComplaint
+        string[] examItems
+        string followUpNotes
     }
 ```
 
-`VISIT_RECORD` 是 MongoDB 中的文档集合，不是 MySQL 关系表。它在系统级设计图中出现，是为了说明跨数据库的业务关联。关系数据库的 E-R 图可以只画到 `APPOINTMENT` 为止，并在图注中说明 MongoDB 通过 `appointment_id` 关联。
+`VISIT_RECORD` 是 MongoDB 中的文档集合，不是 MySQL 关系表。它在系统级设计图中出现，是为了说明跨数据库的业务关联。关系数据库的 E-R 图可以只画到 `APPOINTMENT` 为止，并在图注中说明 MongoDB 通过 `appointmentId` 关联。
 
 ## v1 关系模式
 
@@ -125,7 +127,7 @@ API 中可以同时返回：
 
 ### MongoDB 只保存就诊记录正文
 
-主预约事实仍然在 MySQL。MongoDB 文档使用字符串形式的 `appointment_id`，避免把患者身份、医生身份和排班事实复制到文档中。
+主预约事实仍然在 MySQL。MongoDB 文档使用字符串形式的 `appointmentId`，避免把患者身份、医生身份和排班事实复制到文档中。
 
 ## v1 仍需补强的部分
 

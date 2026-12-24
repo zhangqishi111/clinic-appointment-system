@@ -30,8 +30,8 @@
       "appointmentId": "1003",
       "patientName": "王患者",
       "date": "2026-12-25",
-      "startTime": "11:00",
-      "endTime": "11:30",
+      "startTime": "09:30",
+      "endTime": "10:00",
       "status": "COMPLETED"
     }
   ]
@@ -96,24 +96,23 @@
 | --- | --- |
 | 操作系统和 Python | Windows 11、Python 3.13.5 |
 | 后端依赖 | Flask 3.1.3、python-dotenv 1.2.4、PyMySQL 1.2.4、PyMongo 4.20.3 |
-| MySQL 8.0.45 | `127.0.0.1:3306`，库名 `clinic_appointment` |
+| MySQL 8.0.45 | `127.0.0.1:3306`，下文示例库名 `clinic_demo_v2` |
 | MongoDB 9.0.9 | `127.0.0.1:27017`，库名 `clinic_visit_3306`，集合 `medical_records` |
 | Flask | `http://127.0.0.1:5002`，接口统一使用 `/api` 前缀 |
 
 ### MySQL 数据初始化
 
-确认本机 MySQL 和 MongoDB 服务已启动。从仓库根目录启动 MySQL 客户端并以管理员账号连接 `3306`。空库按以下顺序建表和导入样例。用相对路径可以避免 Windows MySQL 客户端读取含中文的绝对路径失败。
+确认本机 MySQL（8.0.16 或更新版本）和 MongoDB 服务已启动。从仓库根目录启动 MySQL 客户端并以管理员账号连接 `3306`。使用全新空库，库名已存在时换一个名字，并同步更新 `MYSQL_DATABASE`。用相对路径可以避免 Windows MySQL 客户端读取含中文的绝对路径失败。
 
 ```sql
-CREATE DATABASE IF NOT EXISTS clinic_appointment
-    CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE clinic_appointment;
+CREATE DATABASE clinic_demo_v2 CHARACTER SET utf8mb4;
+USE clinic_demo_v2;
 source backend/sql/schema.sql
 source backend/sql/seed.sql
-SELECT id, patient_id, schedule_id, status FROM appointments WHERE id = 1003;
+source backend/sql/verify.sql
 ```
 
-原来的 `schema.sql` 在 MySQL 8.0.45 从空库创建 `appointments` 表时会报 `1215 Cannot add foreign key constraint`。原因是原来的生成列依赖了两个配置级联更新的外键字段。本地已修改 [schema.sql](../sql/schema.sql)，让生成列 `active_booking` 只依赖 `status`，并用 `(patient_id, schedule_id, active_booking)` 建立联合唯一索引。修改后实测从空库创建了 6 张表并导入 8 条预约。预约 1003 的患者 ID 为 3，排班 ID 为 101，状态为 `COMPLETED`。小组从空库部署时，请使用包含这项修复的建表脚本。
+合并后的 [schema.sql](../sql/schema.sql) 使用 `(patient_id, active_schedule_id)` 唯一键，覆盖待接诊和已完成的预约。验收脚本的最后一组结果应显示预约 `1003` 属于患者 `3`（`patient_demo_3`）和医生 `7`，状态为 `COMPLETED`。它对应排班 `104`，时间为 09:30–10:00。重复执行初始化脚本不会升级旧库。
 
 后端使用项目库的专用账号。接诊清单与就诊记录接口需要查询 `appointments`、`schedules`、`patients` 和 `users`。MongoDB 连接需要能创建索引并读写 `medical_records` 集合。
 
@@ -139,7 +138,7 @@ MYSQL_HOST=127.0.0.1
 MYSQL_PORT=3306
 MYSQL_USER=<本地项目数据库账号>
 MYSQL_PASSWORD=<本地项目数据库密码>
-MYSQL_DATABASE=clinic_appointment
+MYSQL_DATABASE=clinic_demo_v2
 MONGODB_URI=mongodb://127.0.0.1:27017
 MONGODB_DATABASE=clinic_visit_3306
 ```
@@ -158,6 +157,12 @@ if ($LASTEXITCODE -eq 0) {
 访问 `http://127.0.0.1:5002/api/health`，实测返回 `{"data":{"status":"ok"}}`。接口演示使用 `doctor_demo`（医生 7）和 `patient_demo_3`（患者 3），两者均使用本地 `DEMO_PASSWORD`。
 
 ## 联调验收
+
+按上文初始化新版 MySQL 演示数据后，在 `backend` 目录运行自动验收。脚本查询 MySQL 样例，并在临时 MongoDB 集合中验证记录读写和权限。
+
+```powershell
+.\.venv\Scripts\python.exe test_visits.py
+```
 
 启用演示登录后，分别使用医生会话和患者会话执行下面的用例。
 

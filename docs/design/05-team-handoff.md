@@ -10,9 +10,10 @@
 - [ ] 关系模式表确认无歧义
 - [x] `backend/sql/schema.sql`
 - [x] `backend/sql/seed.sql`
+- [x] `backend/sql/verify.sql`：固定时钟查号源、周统计、余量核账和就诊关联
 - [x] `backend/docs/mysql-contract.md`
-- [ ] API 错误码与 README 一致
-- [ ] MySQL 和 MongoDB 的 `appointment_id` 约定已发给组员 3
+- [x] API 错误码与 README 一致
+- [ ] MySQL 和 MongoDB 的 `appointmentId` 约定已发给组员 3
 - [ ] 前端需要的响应字段已发给组员 4
 
 ## 先交付给队友的内容
@@ -39,12 +40,12 @@
 ```text
 组员 2 的 MySQL 设计已经冻结，当前请以 docs/design/04-final-design.md、
 docs/design/06-final-er.mmd、docs/design/05-team-handoff.md、
-backend/sql/schema.sql、backend/sql/seed.sql 和 backend/docs/mysql-contract.md 为准。
+backend/sql/schema.sql、backend/sql/seed.sql、backend/sql/verify.sql 和 backend/docs/mysql-contract.md 为准。
 中间版本只用于报告中的设计过程，不要根据中间版本开发。
 
 核心约定如下：
 1. 预约状态为 BOOKED、CANCELLED、COMPLETED。
-2. appointment_id 在 API 和 MongoDB 中统一使用十进制字符串。
+2. appointmentId 在 API 和 MongoDB 中统一使用十进制字符串。
 3. remaining_slots 由预约事务维护。
 4. 停用排班保留历史预约。
 5. 具体接口字段和错误码以 mysql-contract.md 为准。
