@@ -11,6 +11,7 @@
 - [设计迭代记录](docs/design/00-design-iteration-log.md)
 - [最终设计与关系模式](docs/design/04-final-design.md)
 - [最终 E-R 图源文件](docs/design/06-final-er.mmd)
+- [模式优化、索引实测与并发对照（含复现步骤）](docs/design/07-optimization-study.md)
 - [队友交付清单](docs/design/05-team-handoff.md)
 - [MySQL 建表脚本](backend/sql/schema.sql)
 - [MySQL 演示数据](backend/sql/seed.sql)

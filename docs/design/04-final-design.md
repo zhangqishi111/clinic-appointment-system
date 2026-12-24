@@ -187,9 +187,12 @@ appointments(
 
 ## 六、物理设计
 
-建议索引如下，实际提交前以 `EXPLAIN` 或 `EXPLAIN ANALYZE` 验证。
+以下五个业务索引已经在[第三阶段对照实验](07-optimization-study.md)中验证。这里只展示定义，无需在已执行建表脚本的库中重复创建。
 
 ```sql
+CREATE INDEX idx_doctors_department_enabled
+    ON doctors(department_id, enabled, id);
+
 CREATE INDEX idx_schedules_available
     ON schedules(schedule_date, enabled, doctor_id, start_time);
 
@@ -209,7 +212,8 @@ CREATE INDEX idx_appointments_schedule_status
 | --- | --- |
 | 患者按科室、日期查看号源 | `schedules.schedule_date`、`enabled`、`doctor_id` |
 | 医生查看本人接诊清单 | `doctor_id`、`schedule_date`、`start_time` |
-| 患者查看本人预约 | `patient_id`、`status`、`created_at` |
+| 患者查看本人预约 | 按 `patient_id` 和可选的 `status` 筛选，按排班日期、时段和预约 ID 倒序，非创建时间 |
+| 创建预约时查重 | 直接使用已有唯一键 `(patient_id, active_schedule_id)` |
 | 管理员统计预约和取消率 | `schedule_id`、`status` |
 
 ## 七、最终接口交付边界
