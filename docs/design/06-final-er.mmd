@@ -1,0 +1,60 @@
+erDiagram
+    accTitle: 门诊预约与就诊记录 E-R 图
+    accDescr: 患者预约医生排班，每条预约通过字符串 appointmentId 关联至多一份就诊记录。
+    USER_ACCOUNT ||--o| PATIENT : has_profile
+    USER_ACCOUNT ||--o| DOCTOR : has_profile
+    DEPARTMENT ||--o{ DOCTOR : contains
+    DOCTOR ||--o{ SCHEDULE : publishes
+    PATIENT ||--o{ APPOINTMENT : creates
+    SCHEDULE ||--o{ APPOINTMENT : accepts
+    APPOINTMENT ||--o| VISIT_RECORD : references
+
+    USER_ACCOUNT {
+        bigint id PK
+        varchar username UK
+        varchar password_hash
+        enum role
+        varchar display_name
+    }
+    PATIENT {
+        bigint id PK
+        bigint user_id FK, UK
+        varchar phone
+    }
+    DEPARTMENT {
+        bigint id PK
+        varchar name UK
+    }
+    DOCTOR {
+        bigint id PK
+        bigint user_id FK, UK
+        bigint department_id FK
+        varchar license_no UK
+        varchar title
+        boolean enabled
+    }
+    SCHEDULE {
+        bigint id PK
+        bigint doctor_id FK
+        date schedule_date
+        time start_time
+        time end_time
+        int total_slots
+        int remaining_slots
+        boolean enabled
+    }
+    APPOINTMENT {
+        bigint id PK
+        bigint patient_id FK
+        bigint schedule_id FK
+        enum status
+        datetime created_at
+        datetime cancelled_at
+        datetime completed_at
+    }
+    VISIT_RECORD {
+        string appointmentId UK
+        string chiefComplaint
+        string[] examItems
+        string followUpNotes
+    }

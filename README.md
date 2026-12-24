@@ -2,9 +2,37 @@
 
 数据库课程期末项目。患者预约门诊，医生完成接诊并填写就诊记录，患者查看本人记录，管理员维护排班及查看统计。开发和演示使用模拟数据。
 
-## 本地启动（Windows PowerShell）
+本分支已实现健康检查、演示登录、身份查询、退出，以及组员 2 的 9 个 MySQL 接口：科室、医生、管理员排班查询/新增/修改、患者预约/列表/取消、医生完成接诊。启动和演示登录不需要数据库。号源查询、统计查询、接诊清单和就诊记录由其他成员提供，下文保留团队接口约定。
 
-当前骨架已提供健康检查、演示登录、身份查询和退出。启动这些功能无需部署 MySQL 或 MongoDB。下文的预约与统计接口是待实现的开发约定。
+## 💾 组员 2 的数据库交付与验收
+
+数据库设计已经完成内部 v0 → v1 → v2 → final 迭代。队友开发时只依据最终文件，不依据中间版本：
+
+- [设计迭代记录](docs/design/00-design-iteration-log.md)
+- [最终设计与关系模式](docs/design/04-final-design.md)
+- [最终 E-R 图源文件](docs/design/06-final-er.mmd)
+- [模式优化、索引实测与并发对照（含复现步骤）](docs/design/07-optimization-study.md)
+- [队友交付清单](docs/design/05-team-handoff.md)
+- [MySQL 建表脚本](backend/sql/schema.sql)
+- [MySQL 演示数据](backend/sql/seed.sql)
+- [只读验收查询](backend/sql/verify.sql)
+- [MySQL 与 API 字段契约](backend/docs/mysql-contract.md)
+
+在仓库根目录启动 MySQL 命令行客户端（项目要求 MySQL 8.0.16+），登录后逐条执行，遇错即停。请使用**全新空库**；如果库名已存在，换一个新名字，不要删除原库。旧版脚本可能只建成了前五张表，重跑脚本不会迁移旧表或重置已有数据。
+
+~~~sql
+CREATE DATABASE clinic_demo_v2 CHARACTER SET utf8mb4;
+USE clinic_demo_v2;
+SOURCE backend/sql/schema.sql
+SOURCE backend/sql/seed.sql
+SOURCE backend/sql/verify.sql
+~~~
+
+先核对四组结果再做写操作：仅排班 `101` 可约、余量 2；内科当周 4 条预约、1 条取消；7 个排班余量差错为 0；已完成预约 `1003` 属于患者 `3` 和医生 `7`。这些是固定时钟下的 SQL 样例，不会修改 Flask 时钟或创建 MongoDB 记录。
+
+与组员 3 联调时，`1003` 应为 `patient_demo_3`（王患者）、排班 `104`（09:30–10:00）。如果之前导入过 `4fc8e6e` 的样例，重复执行种子脚本不会变更归属，请在新的演示库初始化，并让双方连接同一库。不要混用两个分支的建表脚本。
+
+## 🔧 本地启动（Windows PowerShell）
 
 从仓库根目录运行：
 
@@ -19,11 +47,13 @@ notepad .env
 
 在本地 .env 填入生成的 SECRET_KEY，自设 DEMO_PASSWORD，将 DEMO_AUTH 设为 1。本地 HTTP 使用 SESSION_COOKIE_SECURE=0。提交时保留 .env.example，实际 .env 由 Git 忽略。
 
+预约接口需要填写 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DATABASE`。按上面的示例建库时将 `MYSQL_DATABASE` 改为 `clinic_demo_v2`，使用有该库 SELECT、INSERT、UPDATE 权限的开发账号。已有 .env 请手动补齐配置，保存为 UTF-8 无 BOM。共享连接模块与组员 3 的 `222bb44` 一致；本分支不要求启动 MongoDB。
+
 ~~~powershell
 .\.venv\Scripts\python.exe -m flask --app app run --debug
 ~~~
 
-打开 http://127.0.0.1:5000/api/health，预期返回 {"data":{"status":"ok"}}。演示账号为 patient_demo、doctor_demo、admin_demo，共用各自本地配置的演示密码。前端本地开发可将 /api 代理到 http://127.0.0.1:5000。
+打开 http://127.0.0.1:5000/api/health，预期返回 {"data":{"status":"ok"}}。演示账号为 patient_demo、patient_demo_3、doctor_demo、admin_demo，共用本地配置的 DEMO_PASSWORD。前端本地开发可将 /api 代理到 http://127.0.0.1:5000。
 
 另开 PowerShell 验收医生登录、会话及退出：
 
@@ -42,14 +72,30 @@ Invoke-RestMethod "$api/auth/me" -WebSession $clinicSession
 
 预期前两次请求均返回 DOCTOR，退出返回 204，最后一次请求返回 HTTP 401。会话保存在本地后端进程中，服务重启后需要重新登录。
 
+## 🔍 组员 2 的自动化测试
+
+在 `backend` 目录使用 Python 3.11+。默认只运行不依赖数据库的校验。完整测试需要显式开启，且仅允许本机 MySQL。测试读取环境变量，可通过以下命令加载本地 .env。请使用有权建库和删除测试库的本机测试账号。测试只在随机新建的 `clinic_test_*` 库中写入，结束后删除该临时库，不会清空业务库。
+
+~~~powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+$env:CLINIC_RUN_MYSQL_TESTS = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+Remove-Item Env:CLINIC_RUN_MYSQL_TESTS
+~~~
+
+完整测试覆盖权限、排班冲突、调整容量、重复预约、并发抢号、重复取消、接诊时间边界和回滚。回滚测试故意触发一次外键错误，日志出现 `IntegrityError` 属于预期。手工联调时请新建尚未开始的排班，接口按实际上海时间判断。
+
+其中 `test_last_slot_100_requests` 用两个已登录患者会话、最多 20 个线程，通过 Flask 测试客户端向同一排班提交 100 次预约。预期 1 次 HTTP 201、99 次 HTTP 409（`NO_SLOTS`），直接查 MySQL 应为 1 条预约、余量 0。该实验验证一致性，不代表 100 个独立用户或生产环境的吞吐量。
+
 ## 两项 MySQL 查询的开发约定
 
-以下采用复数表名和蛇形数据库字段名。各表 id 为 BIGINT 主键，数据库外键与对应 id 同类型。对外 JSON 中的 ID 统一用字符串。样例是后续初始化脚本需要覆盖的逻辑数据，建表时可按其他必填字段补齐模拟值。
+各表采用复数表名、蛇形字段名，主外键为 `BIGINT UNSIGNED`。JSON 中的 ID 统一用十进制字符串。以下样例已包含在种子脚本中，不用手工补录。
 
 | 表 | 查询所需字段 |
 | --- | --- |
 | departments | id、name |
-| doctors | id、department_id（关联 departments.id）、name |
+| users | id、display_name（医生姓名返回为 doctorName） |
+| doctors | id、department_id（关联 departments.id）、user_id（关联 users.id） |
 | schedules | id、doctor_id（关联 doctors.id）、schedule_date（DATE）、start_time 和 end_time（TIME）、remaining_slots（整数）、enabled（布尔值） |
 | appointments | id、schedule_id（关联 schedules.id）、status（BOOKED、CANCELLED、COMPLETED） |
 
@@ -74,7 +120,7 @@ Invoke-RestMethod "$api/auth/me" -WebSession $clinicSession
 
 - 接口为 GET /api/admin/appointment-stats，startDate 和 endDate 必填，可选 departmentId。先按排班日期筛选，包含 startDate、排除 endDate。
 - 关联 appointments → schedules → doctors → departments。周起点为周一，按周起点、科室编号及名称分组。预约总量为组内预约记录数，取消数为状态为 CANCELLED 的记录数，取消率为取消数除以预约总量。没有预约的分组省略。
-- 使用上表排班，给排班 101 加入 4 条预约，状态依次为 BOOKED、BOOKED、COMPLETED、CANCELLED。用不同模拟患者填充预约。给排班 105 加入 1 条 BOOKED，用于验证科室筛选。另建科室 3 在 2026-12-28 的排班并加入 1 条 BOOKED，用于验证结束日期排除。
+- 内科排班 101 有一条 BOOKED 和一条 CANCELLED，102 有一条 BOOKED，104 有一条 COMPLETED。外科排班 105 和 2026-12-28 的内科排班 107 各有一条 BOOKED，分别验证科室筛选和结束日期排除。
 - 查询 startDate=2026-12-21、endDate=2026-12-28、departmentId=3，预期只返回下面这一组。
 
 ~~~json
@@ -137,7 +183,7 @@ GET /api/auth/me 返回当前身份。POST /api/auth/logout 使会话失效并�
 | GET /departments | 患者、管理员 | 返回 departmentId、name 的列表。 |
 | GET /doctors | 管理员 | 参数 departmentId，返回该科室可排班医生的 doctorId、doctorName。 |
 | GET /schedules/available | 患者 | 参数 departmentId、date，返回 scheduleId、doctorName、startTime、endTime、remainingSlots。 |
-| POST /appointments | 患者 | 请求体 scheduleId，返回 appointmentId、status。患者取自会话。 |
+| POST /appointments | 患者 | 请求体 scheduleId，返回 201 和 appointmentId、status。患者取自会话。 |
 | GET /appointments/me | 患者 | 可选 status，返回本人预约 ID、科室、医生、排班时间及状态。 |
 | POST /appointments/{id}/cancel | 患者 | 返回 appointmentId、status。 |
 | GET /doctor/appointments | 医生 | 参数 date，可选 status，返回本人接诊清单，含 appointmentId、患者显示名、排班时间及状态。 |
@@ -168,6 +214,7 @@ GET /api/auth/me 返回当前身份。POST /api/auth/logout 使会话失效并�
 | 403 | FORBIDDEN |
 | 404 | NOT_FOUND |
 | 409 | NO_SLOTS、DUPLICATE_APPOINTMENT、INVALID_STATE、SCHEDULE_CONFLICT |
+| 503 | DATABASE_UNAVAILABLE |
 
 ## 联调验收
 
