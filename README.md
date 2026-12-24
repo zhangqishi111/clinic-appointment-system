@@ -2,7 +2,7 @@
 
 数据库课程期末项目。患者预约门诊，医生完成接诊并填写就诊记录，患者查看本人记录，管理员维护排班及查看统计。开发和演示使用模拟数据。
 
-本分支已实现健康检查、演示登录、身份查询、退出，以及组员 2 的 9 个 MySQL 接口：科室、医生、管理员排班查询/新增/修改、患者预约/列表/取消、医生完成接诊。启动和演示登录不需要数据库。号源查询、统计查询、接诊清单和就诊记录由其他成员提供，下文保留团队接口约定。
+本分支已实现健康检查、演示登录、身份查询、退出，以及组员 2 的 9 个 MySQL 接口：科室、医生、管理员排班查询/新增/修改、患者预约/列表/取消、医生完成接诊。组员 3 的接诊清单和就诊记录接口也已合入。启动和演示登录无需连接数据库。号源查询和统计查询见下文的团队接口约定。
 
 ## 💾 组员 2 的数据库交付与验收
 
@@ -47,7 +47,7 @@ notepad .env
 
 在本地 .env 填入生成的 SECRET_KEY，自设 DEMO_PASSWORD，将 DEMO_AUTH 设为 1。本地 HTTP 使用 SESSION_COOKIE_SECURE=0。提交时保留 .env.example，实际 .env 由 Git 忽略。
 
-预约接口需要填写 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DATABASE`。按上面的示例建库时将 `MYSQL_DATABASE` 改为 `clinic_demo_v2`，使用有该库 SELECT、INSERT、UPDATE 权限的开发账号。已有 .env 请手动补齐配置，保存为 UTF-8 无 BOM。共享连接模块与组员 3 的 `222bb44` 一致；本分支不要求启动 MongoDB。
+预约接口和接诊清单需要填写 `MYSQL_HOST`、`MYSQL_PORT`、`MYSQL_USER`、`MYSQL_PASSWORD`、`MYSQL_DATABASE`。按上面的示例建库时将 `MYSQL_DATABASE` 改为 `clinic_demo_v2`，使用有该库 SELECT、INSERT、UPDATE 权限的开发账号。已有 .env 请手动补齐配置，保存为 UTF-8 无 BOM。就诊记录还需配置 MongoDB，初始化和验收步骤见[接诊清单与就诊记录](backend/docs/visit-records.md)。
 
 ~~~powershell
 .\.venv\Scripts\python.exe -m flask --app app run --debug
