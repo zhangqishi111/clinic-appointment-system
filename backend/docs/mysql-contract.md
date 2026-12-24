@@ -103,7 +103,7 @@ CANCELLED / COMPLETED 为终态
 
 必须在一个事务中完成：
 
-1. 按当前患者和预约 ID 查询排班 ID，先锁排班，再锁预约并重新检查归属，与创建预约保持同一锁顺序。
+1. 按预约 ID 定位排班，先锁排班，再锁预约并检查当前患者归属，与创建预约保持同一锁顺序。
 2. 已取消则直接返回当前状态，已完成则拒绝；只有 `BOOKED` 且排班尚未开始才继续。
 3. 更新预约为 `CANCELLED` 并写入 `cancelled_at`。
 4. `remaining_slots = remaining_slots + 1`，但不得超过 `total_slots`。
@@ -120,7 +120,7 @@ occupied_slots = total_slots - remaining_slots
 new_remaining_slots = new_total_slots - occupied_slots
 ```
 
-启用排班与同一医生同一天的其他启用排班不得重叠。该规则需要在事务中查询并发锁定后由应用层判断，MySQL 普通唯一索引无法表达时间区间重叠。
+排班写事务先锁医生行，让同一医生的操作依次执行（包括当天还没有排班的情况）。新增或重新启用时，拒绝同日已启用且满足 `原开始 < 新结束 AND 原结束 > 新开始` 的其他排班，允许首尾相接。停用不影响原预约取消和接诊。写事务显式采用 `READ COMMITTED`，业务时间在取得相应行锁后判断。
 
 ## 4. API 交付边界
 
@@ -129,7 +129,7 @@ new_remaining_slots = new_total_slots - occupied_slots
 | GET | `/departments` | PATIENT/ADMIN | 无 | `departmentId, name` |
 | GET | `/doctors?departmentId=3` | ADMIN | 科室 ID | `doctorId, doctorName` |
 | GET | `/schedules/available?departmentId=3&date=2026-12-25` | PATIENT | 科室、日期 | 排班、医生、余量 |
-| POST | `/appointments` | PATIENT | `{scheduleId}` | `appointmentId, status` |
+| POST | `/appointments` | PATIENT | `{"scheduleId":"101"}` | HTTP 201，`appointmentId, status` |
 | GET | `/appointments/me?status=BOOKED` | PATIENT | 可选状态 | 本人预约详情 |
 | POST | `/appointments/{id}/cancel` | PATIENT | 无 | `appointmentId, status` |
 | GET | `/doctor/appointments?date=2026-12-25` | DOCTOR | 日期、可选状态 | 本人接诊清单 |
@@ -139,7 +139,9 @@ new_remaining_slots = new_total_slots - occupied_slots
 | PATCH | `/admin/schedules/{id}` | ADMIN | `totalSlots` 或 `enabled` | 更新后的排班 |
 | GET | `/admin/appointment-stats` | ADMIN | `startDate, endDate` | 周、科室、预约统计 |
 
-患者预约列表中至少返回：`appointmentId, departmentId, departmentName, doctorId, doctorName, date, startTime, endTime, status`。
+患者预约与管理排班列表均返回：`scheduleId, departmentId, departmentName, doctorId, doctorName, date, startTime, endTime`。患者列表另含 `appointmentId, status`；排班详情另含 `totalSlots, remainingSlots, enabled`。新增和更新排班都返回单个排班详情。
+
+管理列表可组合筛选 `departmentId, doctorId, date, enabled`，查询参数 `enabled` 接受 `true/false` 或 `1/0`。PATCH 仅接受 `totalSlots`（正整数）与 `enabled`（JSON 布尔值）中的一个或两个。POST 预约只接受字符串 `scheduleId`，不得传入患者 ID。
 
 可预约号源列表中至少返回：`scheduleId, doctorName, startTime, endTime, remainingSlots`。
 
@@ -152,14 +154,15 @@ new_remaining_slots = new_total_slots - occupied_slots
 | 401 | `INVALID_CREDENTIALS` | 账号或密码错误 |
 | 403 | `FORBIDDEN` | 角色或资源归属不匹配 |
 | 404 | `NOT_FOUND` | 排班、预约或医生不存在 |
-| 409 | `NO_SLOTS` | 排班已满或不可预约 |
+| 409 | `NO_SLOTS` | 排班已满 |
 | 409 | `DUPLICATE_APPOINTMENT` | 已存在有效预约 |
-| 409 | `INVALID_STATE` | 状态流转不允许 |
+| 409 | `INVALID_STATE` | 排班停用或已开始、总量小于已占号源、医生停用或状态流转不允许 |
 | 409 | `SCHEDULE_CONFLICT` | 医生排班时间重叠 |
+| 503 | `DATABASE_UNAVAILABLE` | 数据库操作失败 |
 
 ## 6. 跨组联调约定
 
-- 组员 3 的 MongoDB 文档使用 `appointmentId`、`chiefComplaint`、`examItems`（字符串数组）、`followUpNotes`。示例 `"1003"` 已完成接诊，医生 `"7"` 可写，患者 `"1"` 可读；尚未填写时返回 `{"data":null}`。
+- 组员 3 的 MongoDB 文档使用 `appointmentId`、`chiefComplaint`、`examItems`（字符串数组）、`followUpNotes`。示例 `"1003"` 已完成接诊，医生 `"7"` 可写，患者 `"3"`（`patient_demo_3`）可读；尚未填写时返回 `{"data":null}`。
 - MongoDB 对 `appointmentId` 建立唯一索引，每个预约最多一份就诊记录。
 - 访问就诊记录前，先用 MySQL 校验预约存在、患者/医生归属和预约状态，再访问 MongoDB。
 - 组员 4 只依赖本文件中的接口字段，不直接依赖 MySQL 表名。
