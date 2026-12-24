@@ -2,11 +2,9 @@
 
 数据库课程期末项目。患者预约门诊，医生完成接诊并填写就诊记录，患者查看本人记录，管理员维护排班及查看统计。开发和演示使用模拟数据。
 
-## 本地启动（Windows PowerShell）
-
 当前骨架已提供健康检查、演示登录、身份查询和退出。启动这些功能无需部署 MySQL 或 MongoDB。下文的预约与统计接口是待实现的开发约定。
 
-## 组员 2 的冻结设计交付物
+## 💾 组员 2 的数据库交付与验收
 
 数据库设计已经完成内部 v0 → v1 → v2 → final 迭代。队友开发时只依据最终文件，不依据中间版本：
 
@@ -16,9 +14,22 @@
 - [队友交付清单](docs/design/05-team-handoff.md)
 - [MySQL 建表脚本](backend/sql/schema.sql)
 - [MySQL 演示数据](backend/sql/seed.sql)
+- [只读验收查询](backend/sql/verify.sql)
 - [MySQL 与 API 字段契约](backend/docs/mysql-contract.md)
 
-建表脚本面向 MySQL 8.0+。先选择目标数据库，再依次执行 `backend/sql/schema.sql` 和 `backend/sql/seed.sql`。演示数据默认密码为 `clinic123`；脚本使用固定 ID，便于接口验收和 MongoDB 跨组联调。
+在仓库根目录启动 MySQL 命令行客户端（项目要求 MySQL 8.0.16+），登录后逐条执行，遇错即停。请使用**全新空库**；如果库名已存在，换一个新名字，不要删除原库。旧版脚本可能只建成了前五张表，重跑脚本不会迁移旧表或重置已有数据。
+
+~~~sql
+CREATE DATABASE clinic_demo_v2 CHARACTER SET utf8mb4;
+USE clinic_demo_v2;
+SOURCE backend/sql/schema.sql
+SOURCE backend/sql/seed.sql
+SOURCE backend/sql/verify.sql
+~~~
+
+先核对四组结果再做写操作：仅排班 `101` 可约、余量 2；内科当周 4 条预约、1 条取消；7 个排班余量差错为 0；已完成预约 `1003` 属于患者 `1` 和医生 `7`。这些是固定时钟下的 SQL 样例，不会修改 Flask 时钟或创建 MongoDB 记录。
+
+## 🔧 本地启动（Windows PowerShell）
 
 从仓库根目录运行：
 
@@ -58,12 +69,13 @@ Invoke-RestMethod "$api/auth/me" -WebSession $clinicSession
 
 ## 两项 MySQL 查询的开发约定
 
-以下采用复数表名和蛇形数据库字段名。各表 id 为 BIGINT 主键，数据库外键与对应 id 同类型。对外 JSON 中的 ID 统一用字符串。样例是后续初始化脚本需要覆盖的逻辑数据，建表时可按其他必填字段补齐模拟值。
+各表采用复数表名、蛇形字段名，主外键为 `BIGINT UNSIGNED`。JSON 中的 ID 统一用十进制字符串。以下样例已包含在种子脚本中，不用手工补录。
 
 | 表 | 查询所需字段 |
 | --- | --- |
 | departments | id、name |
-| doctors | id、department_id（关联 departments.id）、name |
+| users | id、display_name（医生姓名返回为 doctorName） |
+| doctors | id、department_id（关联 departments.id）、user_id（关联 users.id） |
 | schedules | id、doctor_id（关联 doctors.id）、schedule_date（DATE）、start_time 和 end_time（TIME）、remaining_slots（整数）、enabled（布尔值） |
 | appointments | id、schedule_id（关联 schedules.id）、status（BOOKED、CANCELLED、COMPLETED） |
 
@@ -88,7 +100,7 @@ Invoke-RestMethod "$api/auth/me" -WebSession $clinicSession
 
 - 接口为 GET /api/admin/appointment-stats，startDate 和 endDate 必填，可选 departmentId。先按排班日期筛选，包含 startDate、排除 endDate。
 - 关联 appointments → schedules → doctors → departments。周起点为周一，按周起点、科室编号及名称分组。预约总量为组内预约记录数，取消数为状态为 CANCELLED 的记录数，取消率为取消数除以预约总量。没有预约的分组省略。
-- 使用上表排班，给排班 101 加入 4 条预约，状态依次为 BOOKED、BOOKED、COMPLETED、CANCELLED。用不同模拟患者填充预约。给排班 105 加入 1 条 BOOKED，用于验证科室筛选。另建科室 3 在 2026-12-28 的排班并加入 1 条 BOOKED，用于验证结束日期排除。
+- 内科排班 101 有一条 BOOKED 和一条 CANCELLED，102 有一条 BOOKED，104 有一条 COMPLETED。外科排班 105 和 2026-12-28 的内科排班 107 各有一条 BOOKED，分别验证科室筛选和结束日期排除。
 - 查询 startDate=2026-12-21、endDate=2026-12-28、departmentId=3，预期只返回下面这一组。
 
 ~~~json

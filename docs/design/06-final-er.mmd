@@ -1,4 +1,6 @@
 erDiagram
+    accTitle: 门诊预约与就诊记录 E-R 图
+    accDescr: 患者预约医生排班，每条预约通过字符串 appointmentId 关联至多一份就诊记录。
     USER_ACCOUNT ||--o| PATIENT : has_profile
     USER_ACCOUNT ||--o| DOCTOR : has_profile
     DEPARTMENT ||--o{ DOCTOR : contains
@@ -16,7 +18,7 @@ erDiagram
     }
     PATIENT {
         bigint id PK
-        bigint user_id FK UK
+        bigint user_id FK, UK
         varchar phone
     }
     DEPARTMENT {
@@ -25,7 +27,7 @@ erDiagram
     }
     DOCTOR {
         bigint id PK
-        bigint user_id FK UK
+        bigint user_id FK, UK
         bigint department_id FK
         varchar license_no UK
         varchar title
@@ -51,8 +53,8 @@ erDiagram
         datetime completed_at
     }
     VISIT_RECORD {
-        string appointment_id UK
-        string chief_complaint
-        string[] exam_items
-        string follow_up_notes
+        string appointmentId UK
+        string chiefComplaint
+        string[] examItems
+        string followUpNotes
     }

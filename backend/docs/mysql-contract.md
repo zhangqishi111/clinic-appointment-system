@@ -4,14 +4,16 @@
 
 ## 1. 全局约定
 
-- 数据库：MySQL 8.0+，存储引擎 InnoDB，字符集 `utf8mb4`。
+- 数据库：MySQL 8.0.16+，存储引擎 InnoDB，字符集 `utf8mb4`。新库导入步骤见 [README](../../README.md)。
 - 时间：业务时区为 `Asia/Shanghai`，数据库连接设置 `time_zone = '+08:00'`。
 - API 前缀：所有路径加 `/api`。
-- ID：数据库使用 `BIGINT`，JSON 和 MongoDB 的 `appointment_id` 统一使用十进制字符串。
+- ID：MySQL 主外键为 `BIGINT UNSIGNED`。将 `appointments.id` 转为十进制字符串，API 和 MongoDB 都使用 `appointmentId`；所有 JSON ID 都是字符串。
 - 日期：`YYYY-MM-DD`；时间：`HH:mm`；时间区间包含开始日期，不包含结束日期。
 - 常见响应：成功为 `{"data": ...}`；失败为 `{"code": "...", "message": "..."}`。
 
 ## 2. 表字段契约
+
+医生名：`doctors.user_id → users.id → users.display_name`，返回 `doctorName`。接诊清单里的患者名同理，经 `patients.user_id` 取显示名。会话中的 `doctorId`、`patientId` 是档案 ID，不要用 `userId` 替代。
 
 ### users
 
@@ -72,8 +74,9 @@
 | created_at | DATETIME(6) | 创建时间 |
 | cancelled_at | DATETIME(6) | 取消时间，仅取消状态非空 |
 | completed_at | DATETIME(6) | 完成时间，仅完成状态非空 |
+| active_schedule_id | BIGINT UNSIGNED | 只读生成列，取消后为 NULL，否则为 schedule_id |
 
-数据库用生成列和唯一索引限制同一患者对同一排班最多一个 `BOOKED` 预约。取消后旧记录保留，新预约可以重新创建。
+唯一键 `(patient_id, active_schedule_id)` 限制同一患者同一排班最多一条未取消预约。仅在尚可预约时允许取消后重约，旧记录保留。`BOOKED` 和 `COMPLETED` 都占号，完成接诊不恢复号源。
 
 ## 3. 状态和事务规则
 
@@ -89,19 +92,19 @@ CANCELLED / COMPLETED 为终态
 
 1. `SELECT ... FROM schedules WHERE id = ? FOR UPDATE` 锁定排班。
 2. 检查 `enabled = true`、排班尚未开始、`remaining_slots > 0`。
-3. 检查患者对该排班没有有效 `BOOKED` 预约。
+3. 检查患者对该排班没有未取消预约。
 4. `UPDATE schedules SET remaining_slots = remaining_slots - 1`。
 5. 插入 `appointments(status='BOOKED')`。
 6. 提交事务。
 
-号源不足返回 `409 NO_SLOTS`；唯一索引冲突返回 `409 DUPLICATE_APPOINTMENT`。
+号源不足返回 `409 NO_SLOTS`；有效预约唯一键冲突返回 `409 DUPLICATE_APPOINTMENT`。任何一步失败都要回滚整个事务，包括已经执行的号源扣减。
 
 ### 取消预约
 
 必须在一个事务中完成：
 
-1. 锁定预约行，并确认预约属于当前患者且状态为 `BOOKED`。
-2. 锁定对应排班，确认排班尚未开始。
+1. 按当前患者和预约 ID 查询排班 ID，先锁排班，再锁预约并重新检查归属，与创建预约保持同一锁顺序。
+2. 已取消则直接返回当前状态，已完成则拒绝；只有 `BOOKED` 且排班尚未开始才继续。
 3. 更新预约为 `CANCELLED` 并写入 `cancelled_at`。
 4. `remaining_slots = remaining_slots + 1`，但不得超过 `total_slots`。
 5. 提交事务。
@@ -156,7 +159,7 @@ new_remaining_slots = new_total_slots - occupied_slots
 
 ## 6. 跨组联调约定
 
-- 组员 3 的 MongoDB 文档字段使用 `appointmentId`，值为字符串，例如 `"1001"`。
+- 组员 3 的 MongoDB 文档使用 `appointmentId`、`chiefComplaint`、`examItems`（字符串数组）、`followUpNotes`。示例 `"1003"` 已完成接诊，医生 `"7"` 可写，患者 `"1"` 可读；尚未填写时返回 `{"data":null}`。
 - MongoDB 对 `appointmentId` 建立唯一索引，每个预约最多一份就诊记录。
 - 访问就诊记录前，先用 MySQL 校验预约存在、患者/医生归属和预约状态，再访问 MongoDB。
 - 组员 4 只依赖本文件中的接口字段，不直接依赖 MySQL 表名。
