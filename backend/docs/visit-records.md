@@ -171,7 +171,7 @@ MONGODB_DATABASE=clinic_visit_frontend
 
 ### 4. 初始化 MongoDB 并启动 Flask
 
-保持 MongoDB 服务运行，在 `backend` 目录执行以下命令。初始化命令会先在 MySQL 核对预约 `1003`，然后在 MongoDB 创建 `clinic_visit_frontend.medical_records` 集合及 `appointmentId` 唯一索引，并导入一条演示就诊记录。MongoDB 的库和集合会在初始化时创建。重复运行会保留已保存的记录。
+保持 MongoDB 服务运行，让 `MYSQL_DATABASE` 指向已导入 `seed.sql` 的演示库，然后在 `backend` 目录执行以下命令。命令查出 MySQL 中所有状态为 `COMPLETED` 的预约，在 MongoDB 的 `clinic_visit_frontend.medical_records` 集合中创建 `appointmentId` 唯一索引，并为每条缺少病历的预约补入一条模拟记录。当前 `seed.sql` 只有预约 `1003` 已完成。重复运行会保留已有病历。如果 MySQL 没有已完成的预约，命令会提示先导入演示数据。
 
 ```powershell
 .\.venv\Scripts\python.exe -m flask --app app visits init-db

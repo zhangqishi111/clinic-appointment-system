@@ -4,7 +4,7 @@ from pathlib import Path
 
 import click
 from flask import Blueprint, abort, current_app, g, request
-from pymongo import ReturnDocument
+from pymongo import ReturnDocument, UpdateOne
 from pymongo.errors import PyMongoError
 from pymysql import MySQLError
 
@@ -22,6 +22,35 @@ APPOINTMENT_SQL = """
 RECORD_FIELDS = ("appointmentId", "chiefComplaint", "examItems", "followUpNotes")
 RECORD_PROJECTION = {field: 1 for field in RECORD_FIELDS} | {"_id": 0}
 APPOINTMENT_STATUSES = {"BOOKED", "CANCELLED", "COMPLETED"}
+DEMO_VISIT_NOTES = (
+    (
+        "咳嗽三天，夜间较明显",
+        [
+            "肺部听诊：双肺呼吸音清，未闻及明显啰音",
+            "血常规：白细胞计数在参考范围内",
+        ],
+        "一周后随访，记录夜间咳嗽的变化。",
+    ),
+    (
+        "间断上腹部不适一周，常在餐后出现",
+        [
+            "腹部查体：腹软，上腹部无明显压痛",
+            "血常规：血红蛋白和白细胞计数在参考范围内",
+            "腹部超声：肝胆胰脾未见明显异常",
+        ],
+        "复诊时核对不适发作的时间与进食记录。",
+    ),
+    (
+        "右膝活动后不适两周，上下楼时较明显",
+        [
+            "膝关节视诊：右膝未见明显红肿",
+            "膝关节触诊：髌骨周围轻度压痛",
+            "关节活动度检查：屈伸范围基本正常",
+            "右膝 X 线：未见明显骨折或脱位",
+        ],
+        "复诊时对比上下楼时的不适程度与膝关节活动情况。",
+    ),
+)
 DOCTOR_APPOINTMENTS_SQL = (
     Path(__file__).resolve().parents[1] / "sql" / "doctor_appointments.sql"
 ).read_text(encoding="utf-8")
@@ -149,35 +178,45 @@ def put_record(appointment_id):
 
 @visits.cli.command("init-db")
 def initialize_visit_records():
-    """创建 MongoDB 唯一索引，并为预约 1003 导入演示记录。"""
+    """创建 MongoDB 唯一索引，并为 MySQL 演示库的已完成预约导入就诊记录。"""
     try:
-        appointment = find_appointment(1003)
-        expected = {"patient_id": 3, "doctor_id": 7, "status": "COMPLETED"}
-        if appointment != expected:
-            raise click.ClickException("预约 1003 与演示约定不符，请先检查 MySQL 样例数据。")
+        with connect_mysql() as connection, connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT id
+                  FROM appointments
+                 WHERE status = 'COMPLETED'
+                 ORDER BY id
+            """)
+            appointments = cursor.fetchall()
+        if not appointments:
+            raise click.ClickException("MySQL 中没有已完成的预约，请先导入 seed.sql 演示数据。")
 
         records = medical_records()
         records.create_index("appointmentId", unique=True)
-        recorded_at = datetime(2026, 12, 25, 4, 10, tzinfo=timezone.utc)
-        result = records.update_one(
-            {"appointmentId": "1003"},
-            {
-                "$setOnInsert": {
-                    "chiefComplaint": "咳嗽三天",
-                    "examItems": ["血常规：未见明显异常"],
-                    "followUpNotes": "一周后随访",
+        recorded_at = datetime.now(timezone.utc)
+        updates = []
+        for index, appointment in enumerate(appointments):
+            chief_complaint, exam_items, follow_up_notes = DEMO_VISIT_NOTES[
+                index % len(DEMO_VISIT_NOTES)
+            ]
+            updates.append(UpdateOne(
+                {"appointmentId": str(appointment["id"])},
+                {"$setOnInsert": {
+                    "chiefComplaint": chief_complaint,
+                    "examItems": exam_items,
+                    "followUpNotes": follow_up_notes,
                     "createdAt": recorded_at,
                     "updatedAt": recorded_at,
-                }
-            },
-            upsert=True,
-        )
+                }},
+                upsert=True,
+            ))
+        result = records.bulk_write(updates, ordered=False)
     except (MySQLError, PyMongoError) as error:
         raise click.ClickException(
             f"初始化失败（{type(error).__name__}），请检查两库连接、权限和已有索引。"
         ) from error
 
-    if result.upserted_id is None:
-        click.echo("唯一索引可用，保留预约 1003 的现有记录。")
-    else:
-        click.echo("唯一索引可用，已导入预约 1003 的模拟就诊记录。")
+    click.echo(
+        f"已处理 {len(appointments)} 条已完成预约，新增 {result.upserted_count} 条模拟就诊记录，"
+        f"保留 {result.matched_count} 条已有记录。"
+    )
