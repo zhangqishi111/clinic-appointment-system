@@ -18,7 +18,8 @@
 | v0 | 用 `patients`、`doctors`、`departments`、`schedules`、`appointments` 表达最小业务闭环 | 能支持开发，但缺少跨库边界、状态约束和优化说明 |
 | v1 | 明确账号与业务角色的一对零或一关系，明确预约是独立业务实体，补充 MongoDB 记录边界 | 结构清晰，适合作为逻辑设计基础 |
 | v2 | 加入预约状态机、受控号源缓存、排班重叠校验、逻辑停用、有效预约唯一性策略和索引映射 | 适合进入实现和联调 |
-| final | 冻结表、字段、接口契约、事务边界、测试矩阵和报告叙述 | 审核通过后一次性交付给队友 |
+| final | 明确六张表的字段、接口契约、事务边界和测试矩阵 | 支持预置账号下的预约与接诊 |
+| 注册与审核接入 | 新增 `doctor_applications`，按审核状态决定建档时点，以有效证号唯一键支持驳回后重申 | 七表结构见[最终设计](04-final-design.md)，验收覆盖整个申请流程 |
 
 ## 交付策略
 
@@ -26,8 +27,12 @@
 
 - `docs/design/04-final-design.md`
 - `docs/design/05-team-handoff.md`
+- `docs/design/06-final-er.mmd`
+- `backend/docs/mysql-contract.md`
 - `backend/sql/schema.sql`
+- `backend/sql/registration.sql`
 - `backend/sql/seed.sql`
-- 预约和排班接口代码
+- `backend/sql/verify.sql`
+- 注册、审核、预约和排班接口代码
 - 测试结果与执行计划截图
 

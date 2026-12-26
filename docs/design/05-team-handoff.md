@@ -1,6 +1,13 @@
 # 组员 2 交付清单
 
-这份清单用于最终设计审核通过后的单次交付，避免队友依据中间版本开发。
+本次交付包含患者注册、医生申请与审核。组员 4 的注册及审核接口沿用原有请求和返回格式，组员 2 更新第五项验收与跨流程测试。
+
+## 联调顺序
+
+1. 新库按顺序执行 `schema.sql` 和 `seed.sql`。已有完整六表的库先选中业务库，再执行 `registration.sql` 补建申请表，保留原记录。
+2. 在新演示库执行 `verify.sql` 核对五组结果。业务操作后单独复查第五项，正常结果为 `roleProfileMismatches = 0`、`violatingUserIds = []`。
+3. 组员 4 验证待审、驳回、换账号重申和批准后登录。审核路径传账号 `userId`，安排出诊传医生档案 `doctorId`。组员 3 沿用预约 `appointmentId` 关联就诊记录。
+4. 组长合并时同时保留注册功能与配套验收。组员 2 的容量重算仍在 `booking_store.py`，注册事务复用同一事务工具。
 
 ## 交付前必须有
 
@@ -9,6 +16,7 @@
 - [x] E-R 图最终版本源文件：`docs/design/06-final-er.mmd`（可导出为 PNG/PDF 放入报告）
 - [ ] 关系模式表确认无歧义
 - [x] `backend/sql/schema.sql`
+- [x] `backend/sql/registration.sql` 和 `backend/tests/test_registration_audit.py`
 - [x] `backend/sql/seed.sql`
 - [x] `backend/sql/verify.sql`：固定时钟查号源、周统计、余量核账、就诊关联及账号角色与档案核对
 - [x] `backend/docs/mysql-contract.md`
@@ -22,7 +30,7 @@
 2. 最终关系模式
 3. 表和字段契约
 4. 状态流转规则
-5. 预约和排班接口契约
+5. 注册、审核、预约和排班接口契约
 6. 可执行的建表 SQL
 7. 可重复执行的初始化数据
 
@@ -49,5 +57,6 @@ backend/sql/schema.sql、backend/sql/seed.sql、backend/sql/verify.sql 和 backe
 3. remaining_slots 由预约事务维护。
 4. 停用排班保留历史预约。
 5. 具体接口字段和错误码以 mysql-contract.md 为准。
+6. 已有六表库先执行 backend/sql/registration.sql，待审和已驳回的医生账号保留申请，通过时建档。
 ```
 

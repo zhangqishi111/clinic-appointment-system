@@ -1,6 +1,6 @@
 # 门诊预约与就诊记录管理系统
 
-数据库课程期末项目。患者预约门诊，医生完成接诊并填写就诊记录，患者查看本人记录，管理员维护排班及查看统计。开发和演示使用模拟数据。
+数据库课程期末项目。患者注册后可预约门诊并查看本人记录。医生提交申请，管理员审核通过后建档，再安排出诊。医生完成接诊并填写就诊记录，管理员维护排班及查看统计。开发和演示使用模拟数据。
 
 本分支已实现健康检查、演示登录、身份查询、退出，以及组员 2 的 9 个 MySQL 接口：科室、医生、管理员排班查询/新增/修改、患者预约/列表/取消、医生完成接诊。组员 3 的接诊清单和就诊记录接口也已合入。启动和演示登录无需连接数据库。号源查询和统计查询见下文的团队接口约定。
 
@@ -14,6 +14,7 @@
 - [模式优化、索引实测与并发对照（含复现步骤）](docs/design/07-optimization-study.md)
 - [队友交付清单](docs/design/05-team-handoff.md)
 - [MySQL 建表脚本](backend/sql/schema.sql)
+- [已有六表库补建医生申请表](backend/sql/registration.sql)
 - [MySQL 演示数据](backend/sql/seed.sql)
 - [只读验收查询](backend/sql/verify.sql)
 - [MySQL 与 API 字段契约](backend/docs/mysql-contract.md)
@@ -29,6 +30,8 @@ SOURCE backend/sql/verify.sql
 ~~~
 
 写操作前核对五组结果。仅排班 `101` 可约，余量为 2。内科当周 4 条预约中有 1 条取消。7 个排班余量差错为 0。已完成预约 `1003` 属于患者 `3` 和医生 `7`。角色与档案验收应返回 `roleProfileMismatches = 0` 和 `violatingUserIds = []`。这些是固定时钟下的 SQL 样例，不会修改 Flask 时钟或创建 MongoDB 记录。
+
+**已有完整六表的库**请先选中业务库，执行 `SOURCE backend/sql/registration.sql` 补建申请表，再运行新版验收或使用普通账号登录。已有数据无需重导。第五项验收要求待审和已驳回的医生账号没有医生档案，审核通过后有一份医生档案。预置医生无需申请。完整判断规则见[字段契约](backend/docs/mysql-contract.md)。
 
 与组员 3 联调时，`1003` 应为 `patient_demo_3`（王患者）、排班 `104`（09:30–10:00）。如果之前导入过 `4fc8e6e` 的样例，重复执行种子脚本不会变更归属，请在新的演示库初始化，并让双方连接同一库。不要混用两个分支的建表脚本。
 
@@ -85,6 +88,8 @@ Remove-Item Env:CLINIC_RUN_MYSQL_TESTS
 
 完整测试覆盖权限、排班冲突、调整容量、重复预约、并发抢号、重复取消、接诊时间边界和回滚。回滚测试故意触发一次外键错误，日志出现 `IntegrityError` 属于预期。手工联调时请新建尚未开始的排班，接口按实际上海时间判断。
 
+[注册与档案验收测试](backend/tests/test_registration_audit.py)在患者注册、医生申请、驳回、换账号重申及批准后分别执行第五项查询，检查合法账号均未被列出。同时构造提前建档、通过后缺档、申请人或审核人角色错误等反例，核对违规账号的数量和编号。
+
 其中 `test_last_slot_100_requests` 用两个已登录患者会话、最多 20 个线程，通过 Flask 测试客户端向同一排班提交 100 次预约。预期 1 次 HTTP 201、99 次 HTTP 409（`NO_SLOTS`），直接查 MySQL 应为 1 条预约、余量 0。该实验验证一致性，不代表 100 个独立用户或生产环境的吞吐量。
 
 ## 两项 MySQL 查询的开发约定
@@ -140,9 +145,9 @@ Remove-Item Env:CLINIC_RUN_MYSQL_TESTS
 
 ## 数据分工
 
-- MySQL 管理账号、患者、医生、科室、排班和预约，由组员 2 主负责。
+- MySQL 管理账号、患者、医生、医生申请、科室、排班和预约。组员 2 负责关系设计、预约与排班、验收和优化。
 - MongoDB 管理就诊记录，由组员 3 主负责。MySQL 预约主键在 API 和 MongoDB 中统一表示为十进制字符串，例如 "1024"。MongoDB 对 appointmentId 建立唯一索引，每个预约最多一份记录。
-- 组长负责登录、公共权限校验、号源和预约统计查询。组员 3 负责接诊清单查询。组员 4 负责前端及联调。
+- 组长负责登录基础功能、公共权限校验、号源和预约统计查询。组员 3 负责接诊清单查询。组员 4 负责前端、注册、医生审核、注册账号的数据库登录及联调。
 
 ## 业务规则
 
@@ -162,7 +167,7 @@ Remove-Item Env:CLINIC_RUN_MYSQL_TESTS
 | --- | --- |
 | PATIENT | 查号源、创建预约、取消本人预约、查看本人预约和就诊记录。 |
 | DOCTOR | 查本人接诊清单、完成本人接诊、读取和填写本人负责的就诊记录。 |
-| ADMIN | 查看及维护排班、查看预约汇总统计。 |
+| ADMIN | 审核医生申请、查看及维护排班、查看预约汇总统计。 |
 
 登录身份包含 userId（账号 ID）、role（角色）、displayName（显示名）、patientId 和 doctorId。患者只有 patientId，医生只有 doctorId，管理员两者均为空。身份字段由后端从已验证的会话中取得。前端按角色展示菜单。
 
@@ -227,12 +232,14 @@ GET /api/auth/me 返回当前身份。POST /api/auth/logout 使会话失效并�
 | --- | --- |
 | 400 | INVALID_INPUT |
 | 401 | UNAUTHENTICATED、INVALID_CREDENTIALS |
-| 403 | FORBIDDEN |
+| 403 | FORBIDDEN、PENDING、REJECTED、DISABLED |
 | 404 | NOT_FOUND |
-| 409 | NO_SLOTS、DUPLICATE_APPOINTMENT、INVALID_STATE、SCHEDULE_CONFLICT |
+| 409 | NO_SLOTS、DUPLICATE_APPOINTMENT、INVALID_STATE、SCHEDULE_CONFLICT、USERNAME_TAKEN、LICENSE_TAKEN、ALREADY_REVIEWED |
 | 503 | DATABASE_UNAVAILABLE |
 
 ## 联调验收
+
+使用新账号验证患者注册与登录。医生提交申请后先验证待审登录提示，再由管理员驳回并核对驳回原因。换账号复用原执业证号重申，批准后验证医生登录和排班候选列表。每步执行第五项档案核查，预期无违规账号。
 
 管理员新增排班 → 患者查号并预约 → 医生查看接诊清单 → 医生完成接诊并保存记录 → 患者查看本人记录 → 管理员核对预约统计。
 
