@@ -7,6 +7,7 @@ from .auth import auth
 from .booking import booking
 from .databases import configure_databases
 from .queries import queries
+from .registration import registration
 from .visits import visits
 
 
@@ -37,7 +38,7 @@ def create_app():
     app.extensions["clinic_sessions"] = {}
     configure_databases(app)
 
-    for module in (auth, booking, visits, queries):
+    for module in (auth, booking, visits, queries, registration):
         app.register_blueprint(module, url_prefix="/api")
 
     @app.get("/api/health")
