@@ -113,10 +113,10 @@ CANCELLED / COMPLETED 为终态
 
 ### 调整排班总号源
 
-管理员修改 `total_slots` 时必须保证新总数不小于已占用号源数：
+管理员提交 `totalSlots` 时，事务依次锁定医生和排班，按该排班的预约明细计算已占号数。新总量小于已占号数时，返回 409 和 `INVALID_STATE`。校验通过后同时更新总量和余量。仅切换启用状态时保留原容量和余量。
 
 ```text
-occupied_slots = total_slots - remaining_slots
+occupied_slots = COUNT(*) WHERE schedule_id = 当前排班 AND status IN ('BOOKED', 'COMPLETED')
 new_remaining_slots = new_total_slots - occupied_slots
 ```
 

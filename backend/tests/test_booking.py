@@ -1,5 +1,6 @@
 """Run with CLINIC_RUN_MYSQL_TESTS=1 on local MySQL. Uses a fresh random database."""
 
+import json
 import os
 import secrets
 import unittest
@@ -14,6 +15,7 @@ from dotenv import load_dotenv
 
 from app import create_app
 from app.databases import connect_mysql
+from benchmarks.fixture import statements
 
 
 def make_test_app():
@@ -150,6 +152,54 @@ class BookingTests(unittest.TestCase):
         self.data(self.admin.patch(path, json={"enabled": True}))
         self.assertNotEqual(self.data(self.reserve(key), 201)["appointmentId"], first)
         self.assertEqual(self.remaining(day), 2)
+
+    def test_capacity_change_recounts_appointments(self):
+        day = "2027-01-17"
+        key = self.data(self.create(day, total=3), 201)["scheduleId"]
+        path = "/api/admin/schedules/" + key
+        cancelled = self.data(self.reserve(key), 201)["appointmentId"]
+        self.data(self.patient.post(f"/api/appointments/{cancelled}/cancel"))
+        completed = self.data(self.reserve(key), 201)["appointmentId"]
+        self.data(self.reserve(key, self.other), 201)
+        self.clock.return_value = datetime(2027, 1, 17, 9)
+        self.data(self.doctor.post(f"/api/appointments/{completed}/complete"))
+
+        # 明细含一次已预约、一次已完成、一次已取消。故意写入范围合法的错误余量。
+        with self.app.app_context(), connect_mysql() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE schedules SET remaining_slots = 2 WHERE id = %s", (key,))
+        rejected = self.admin.patch(path, json={"totalSlots": 1, "enabled": False})
+        self.assertEqual(rejected.status_code, 409)
+        self.assertEqual(rejected.get_json()["code"], "INVALID_STATE")
+        row = self.data(self.admin.get("/api/admin/schedules", query_string={"date": day}))[0]
+        self.assertEqual((row["totalSlots"], row["remainingSlots"], row["enabled"]), (3, 2, True))
+        updated = self.data(self.admin.patch(path, json={"totalSlots": 4}))
+        self.assertEqual((updated["totalSlots"], updated["remainingSlots"]), (4, 2))
+
+    def test_role_profile_audit(self):
+        audit = next(sql for sql in statements("verify.sql") if "roleProfileMismatches" in sql)
+        with self.app.app_context(), connect_mysql() as conn, conn.cursor() as cur:
+            cur.execute(audit)
+            clean = cur.fetchone()
+            self.assertEqual(clean["roleProfileMismatches"], 0)
+            self.assertEqual(json.loads(clean["violatingUserIds"]), [])
+
+            conn.begin()
+            try:
+                # 覆盖管理员带档案、双重绑定、角色错配及完全缺档。
+                cur.execute("INSERT INTO patients (user_id) VALUES (3), (2)")
+                cur.execute("UPDATE users SET role = 'PATIENT' WHERE id = 8")
+                cur.execute("UPDATE users SET role = 'DOCTOR' WHERE id = 1")
+                cur.execute("""
+                    INSERT INTO users (username, password_hash, role, display_name)
+                    VALUES ('missing_profile', 'disabled', 'PATIENT', '缺档测试')
+                """)
+                missing = cur.lastrowid
+                cur.execute(audit)
+                bad = cur.fetchone()
+                self.assertEqual(bad["roleProfileMismatches"], 5)
+                self.assertCountEqual(json.loads(bad["violatingUserIds"]), [1, 2, 3, 8, missing])
+            finally:
+                conn.rollback()
 
     def test_start_boundary_and_terminal_state(self):
         day = "2027-01-04"

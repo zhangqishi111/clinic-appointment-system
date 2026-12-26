@@ -10,7 +10,7 @@
 - [ ] 关系模式表确认无歧义
 - [x] `backend/sql/schema.sql`
 - [x] `backend/sql/seed.sql`
-- [x] `backend/sql/verify.sql`：固定时钟查号源、周统计、余量核账和就诊关联
+- [x] `backend/sql/verify.sql`：固定时钟查号源、周统计、余量核账、就诊关联及账号角色与档案核对
 - [x] `backend/docs/mysql-contract.md`
 - [x] API 错误码与 README 一致
 - [ ] MySQL 和 MongoDB 的 `appointmentId` 约定已发给组员 3

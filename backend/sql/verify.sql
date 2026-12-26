@@ -50,3 +50,13 @@ JOIN schedules s ON s.id = a.schedule_id
 JOIN patients p ON p.id = a.patient_id
 JOIN users u ON u.id = p.user_id
 WHERE a.id = 1003;
+
+-- 5. 角色与档案归属：演示库预期 0 个违规账号，编号列表为空数组。
+-- 两张档案表的 user_id 分别唯一，每个账号在连接结果中恰好占一行。
+SELECT COUNT(*) AS roleProfileMismatches,
+       COALESCE(JSON_ARRAYAGG(u.id), JSON_ARRAY()) AS violatingUserIds
+FROM users u
+LEFT JOIN patients p ON p.user_id = u.id
+LEFT JOIN doctors d ON d.user_id = u.id
+WHERE (p.id IS NOT NULL) <> (u.role = 'PATIENT')
+   OR (d.id IS NOT NULL) <> (u.role = 'DOCTOR');
