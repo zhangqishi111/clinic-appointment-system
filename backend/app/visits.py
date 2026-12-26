@@ -1,5 +1,6 @@
+import random
 import re
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import click
@@ -10,6 +11,7 @@ from pymysql import MySQLError
 
 from .auth import api_error, require_roles
 from .databases import connect_mysql, medical_records
+from .demo_visits import DEPARTMENT_NOTES, GENERAL_NOTES
 
 visits = Blueprint("visits", __name__)
 
@@ -22,35 +24,6 @@ APPOINTMENT_SQL = """
 RECORD_FIELDS = ("appointmentId", "chiefComplaint", "examItems", "followUpNotes")
 RECORD_PROJECTION = {field: 1 for field in RECORD_FIELDS} | {"_id": 0}
 APPOINTMENT_STATUSES = {"BOOKED", "CANCELLED", "COMPLETED"}
-DEMO_VISIT_NOTES = (
-    (
-        "咳嗽三天，夜间较明显",
-        [
-            "肺部听诊：双肺呼吸音清，未闻及明显啰音",
-            "血常规：白细胞计数在参考范围内",
-        ],
-        "一周后随访，记录夜间咳嗽的变化。",
-    ),
-    (
-        "间断上腹部不适一周，常在餐后出现",
-        [
-            "腹部查体：腹软，上腹部无明显压痛",
-            "血常规：血红蛋白和白细胞计数在参考范围内",
-            "腹部超声：肝胆胰脾未见明显异常",
-        ],
-        "复诊时核对不适发作的时间与进食记录。",
-    ),
-    (
-        "右膝活动后不适两周，上下楼时较明显",
-        [
-            "膝关节视诊：右膝未见明显红肿",
-            "膝关节触诊：髌骨周围轻度压痛",
-            "关节活动度检查：屈伸范围基本正常",
-            "右膝 X 线：未见明显骨折或脱位",
-        ],
-        "复诊时对比上下楼时的不适程度与膝关节活动情况。",
-    ),
-)
 DOCTOR_APPOINTMENTS_SQL = (
     Path(__file__).resolve().parents[1] / "sql" / "doctor_appointments.sql"
 ).read_text(encoding="utf-8")
@@ -182,10 +155,12 @@ def initialize_visit_records():
     try:
         with connect_mysql() as connection, connection.cursor() as cursor:
             cursor.execute("""
-                SELECT id
-                  FROM appointments
-                 WHERE status = 'COMPLETED'
-                 ORDER BY id
+                SELECT a.id, a.completed_at, dep.name AS department
+                  FROM appointments AS a
+                  JOIN schedules AS s ON s.id = a.schedule_id
+                  JOIN doctors AS d ON d.id = s.doctor_id
+                  JOIN departments AS dep ON dep.id = d.department_id
+                 WHERE a.status = 'COMPLETED'
             """)
             appointments = cursor.fetchall()
         if not appointments:
@@ -193,12 +168,14 @@ def initialize_visit_records():
 
         records = medical_records()
         records.create_index("appointmentId", unique=True)
-        recorded_at = datetime.now(timezone.utc)
+        # MySQL 的 DATETIME 按北京时间保存，PyMongo 将带时区的时间转为 UTC。
+        clinic_timezone = timezone(timedelta(hours=8))
         updates = []
-        for index, appointment in enumerate(appointments):
-            chief_complaint, exam_items, follow_up_notes = DEMO_VISIT_NOTES[
-                index % len(DEMO_VISIT_NOTES)
-            ]
+        for appointment in appointments:
+            completed_at = appointment["completed_at"].replace(tzinfo=clinic_timezone)
+            recorded_at = completed_at + timedelta(minutes=5)
+            templates = DEPARTMENT_NOTES.get(appointment["department"], GENERAL_NOTES)
+            chief_complaint, exam_items, follow_up_notes = random.choice(templates)
             updates.append(UpdateOne(
                 {"appointmentId": str(appointment["id"])},
                 {"$setOnInsert": {
