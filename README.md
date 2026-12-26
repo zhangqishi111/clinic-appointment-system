@@ -168,6 +168,22 @@ Remove-Item Env:CLINIC_RUN_MYSQL_TESTS
 
 公共校验顺序为验证登录 → 校验角色 → 查询预约归属 → 校验业务状态 → 执行操作。就诊记录接口先在 MySQL 校验预约，再使用 appointmentId 访问 MongoDB。组长提供公共校验，组员 2、3 在各自接口中接入。
 
+## 患者注册与医生审核
+
+新库执行最新版 `backend/sql/schema.sql` 即包含申请表。已有库请使用具备建表权限的账号选中实际业务库，在仓库根目录的 MySQL 客户端执行 `SOURCE backend/sql/registration.sql`。此脚本只创建缺少的申请表，不重置已有患者、医生、预约或病历。重启 Flask 后按 [前端运行说明](frontend/README.md) 打开登录页。
+
+- 患者提交账号、密码、姓名和 11 位手机号，系统在同一事务内创建 users 和 patients 记录。成功后用新账号登录。
+- 医生填写姓名、科室、职称和执业证号后提交申请。管理员在「医生审核」核对资料，选择通过或填写原因驳回。审核通过后系统创建医生档案，可在排班管理选择该医生。驳回保留原申请和账号，释放执业证号，可换用新账号重新提交。
+- 注册账号使用 3 至 32 位字母、数字或下划线，密码为 8 至 128 位。注册密码由 Werkzeug 哈希后存储。预设演示账号继续使用本地 DEMO_PASSWORD。管理员不开放注册。
+- 医生审核采用人工确认，仅用于模拟数据，系统不连接外部资质核验服务。
+
+| 接口 | 身份与用途 |
+| --- | --- |
+| GET /api/auth/departments | 注册页公开读取科室名称和编号 |
+| POST /api/auth/register | 公共字段为 username、password、displayName、role。PATIENT 另传 phone，DOCTOR 另传 departmentId、title、licenseNo |
+| GET /api/admin/doctor-applications | 管理员查询申请，可用 status 筛选 PENDING、APPROVED、REJECTED |
+| POST /api/admin/doctor-applications/{userId}/review | 仅管理员可提交 status 为 APPROVED 或 REJECTED 的审核结果，驳回必须提供 reason |
+
 ## 登录与会话
 
 三种角色共用 /login 页面。POST /api/auth/login 接收 username 和 password，成功时返回身份对象并设置 HttpOnly 会话 Cookie，有效期 8 小时。采用同源部署及 SameSite=Lax，HTTPS 下启用 Secure。本地开发可使用 /api 代理。数据库保存口令哈希。
