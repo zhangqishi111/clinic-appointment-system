@@ -222,9 +222,66 @@ def run():
     shot(p,'mobile-login')
     print('PASS admin recount, access control, mobile, logout')
 
+def registration_flow():
+    admin=login('管理员')
+    def applicant(username,doctor=False):
+        page=browser.new_page(viewport={'width':1366,'height':880})
+        page.set_default_timeout(12000)
+        page.on('pageerror',lambda e: errors.append(str(e)))
+        page.goto(url+'/login')
+        click(page,'注册账号')
+        if doctor:click(page,'医生申请')
+        form=page.locator('.signup')
+        form.get_by_label('账号',exact=True).fill(username)
+        form.get_by_label('姓名').fill('周医生' if doctor else '林同学')
+        if doctor:
+            form.locator('select').select_option('3')
+            form.get_by_label('职称').fill('主治医师')
+            form.get_by_label('执业证号').fill('TEST-'+username)
+        else:
+            form.get_by_label('手机号').fill('13900001234')
+        shot(page,'register-'+username)
+        form.get_by_label('密码',exact=True).fill(password)
+        form.get_by_label('确认密码').fill(password)
+        click(page,'提交审核' if doctor else '完成注册')
+        page.get_by_text('欢迎登录',exact=True).wait_for()
+        expect(page.locator('input[autocomplete=username]')).to_have_value(username)
+        page.locator('input[type=password]').fill(password)
+        click(page,'登录系统')
+        return page
+    p=applicant('qinghe_patient')
+    p.locator('.hero').wait_for()
+    expect(p.locator('.hero')).to_contain_text('林同学')
+    d=applicant('qinghe_doc',True)
+    expect(d.locator('.error')).to_contain_text('待审核')
+    x=applicant('qinghe_reject',True)
+    expect(x.locator('.error')).to_contain_text('待审核')
+    goto(admin,'医生审核')
+    def audit(name):
+        click(admin.locator('tbody tr').filter(has_text=name),'审核')
+        admin.locator('.el-dialog').wait_for()
+    audit('qinghe_reject')
+    admin.locator('textarea').fill('请核对证号')
+    click(admin,'驳回')
+    expect(admin.locator('.el-dialog')).not_to_be_visible()
+    click(x,'登录系统')
+    expect(x.locator('.error')).to_contain_text('请核对证号')
+    audit('qinghe_doc')
+    shot(admin,'review')
+    click(admin,'审核通过')
+    expect(admin.locator('.el-dialog')).not_to_be_visible()
+    click(d,'登录系统')
+    expect(d.locator('.hero')).to_contain_text('周医生')
+    goto(admin,'排班管理')
+    admin.get_by_label('科室筛选').select_option('3')
+    expect(admin.get_by_label('医生筛选')).to_contain_text('周医生')
+    print('PASS patient signup, doctor pending / rejection / approval, database login, doctor list')
+    for pg in [admin,p,d,x]:pg.context.close()
+
 with sync_playwright() as pw:
     browser=pw.chromium.launch(args=['--no-proxy-server'])
     try:
+        registration_flow()
         run()
         assert not errors,errors
     except Exception:

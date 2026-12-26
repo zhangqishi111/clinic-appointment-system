@@ -41,6 +41,10 @@ with ExitStack() as stack:
         sp.run([mysql/'mysql.exe','--defaults-file=root.cnf','--default-character-set=utf8mb4','-h127.0.0.1','-P23306'],input=s.encode(),cwd=tmp,check=True)
     stack.callback(lambda:(sql('SHUTDOWN'),db.wait(20)))
     sql('CREATE DATABASE clinic_lab CHARACTER SET utf8mb4;USE clinic_lab;\n'+'\n'.join((back/'sql'/n).read_text(encoding='utf8') for n in ('schema.sql','seed.sql')))
+    # Existing deployments may apply the migration repeatedly.
+    sql('USE clinic_lab;\n'+(back/'sql/registration.sql').read_text(encoding='utf8'))
+    sp.run([py,'-m','unittest','discover','-s','tests'],cwd=back,check=True,
+           env={**os.environ,'CLINIC_RUN_MYSQL_TESTS':'1'})
     (tmp/'mongo').mkdir()
     m=start([mongo,'--dbpath','mongo','--port','27037','--bind_ip','127.0.0.1','--logpath','mongo.log'],tmp,27037)
     stack.callback(lambda:(sp.run([py,'-c',"import pymongo\ntry:pymongo.MongoClient('mongodb://127.0.0.1:27037').admin.command('shutdown')\nexcept pymongo.errors.AutoReconnect:pass"],cwd=back),m.wait(30)))

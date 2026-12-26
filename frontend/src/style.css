@@ -159,3 +159,13 @@ footer{padding:28px 8px;text-align:center;font-size:12px;color:#657b89}
  .slot .primary{grid-column:2;grid-row:2}
  .slot .teal{grid-row:2;grid-column:1}
 }
+
+.switch-form{text-align:center;margin-top:18px;color:var(--sub);font-size:14px}
+.entry.registering{padding-block:30px}
+.error,.account span,.hero h1,.brief span{overflow-wrap:anywhere}
+.account span:not(.avatar){max-width:145px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:780px){
+ .account span:not(.avatar){max-width:105px}
+ .registering form{max-width:100%}
+ .entry{grid-template-columns:minmax(0,1fr)}
+}

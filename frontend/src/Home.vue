@@ -7,7 +7,7 @@ const day=computed(()=>clock.value.slice(0,10))
 const links={
   PATIENT:[['Calendar','按科室和日期查找号源'],['Ticket','查看详情或取消预约'],['Document','查阅检查项目和随访备注']],
   DOCTOR:[['FirstAidKit','查看患者，完成接诊'],['Document','新建或修改就诊记录']],
-  ADMIN:[['Calendar','新增排班、调整号源和启停状态'],['TrendCharts','按周和科室查看预约量与取消率']]
+  ADMIN:[['Calendar','新增排班、调整号源和启停状态'],['TrendCharts','按周和科室查看预约量与取消率'],['Checked','审核医生资料与执业信息']]
 }
 const path='/'+role.toLowerCase()+'/'
 const {data:rows,loading,error,load}=query(()=>patient?get('/appointments/me'):get(doctor?'/doctor/appointments':'/admin/schedules',{date:day.value}),[day])
@@ -24,7 +24,7 @@ const list=computed(()=>patient?[...rows.value].sort((a,b)=>{
 <section class="hero"><div><div class="kicker">{{today().replaceAll('-',' / ')}}　{{weekday(today())}}</div>
 <h1>你好，{{user.displayName}}</h1>
 <p>{{patient?'查看预约安排，及时了解就诊记录。':doctor?'查看今日接诊安排，及时补充就诊记录。':'查看今日排班与号源，掌握门诊预约情况。'}}</p></div><img src="./clinic.svg" alt=""></section>
-<div class="shortcuts" :class="{three:patient}">
+<div class="shortcuts" :class="{three:!doctor}">
 <router-link v-for="([icon,desc],i) in links[role]" :key="icon" :to="path+(i+1)" class="panel shortcut">
 <span class="tile"><Icon :name="icon"/></span><span><b>{{roles[role][i+1]}}</b><small>{{desc}}</small></span><Icon name="ArrowRight"/></router-link>
 </div>

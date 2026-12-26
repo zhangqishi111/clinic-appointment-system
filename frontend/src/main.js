@@ -12,10 +12,11 @@ import Booking from './Booking.vue'
 import Visits from './Visits.vue'
 import Schedule from './Schedule.vue'
 import Stats from './Stats.vue'
+import Reviews from './Reviews.vue'
 import Icon from './Icon.vue'
 import State from './State.vue'
 
-const views={PATIENT:[Booking,Visits,Visits],DOCTOR:[Visits,Visits],ADMIN:[Schedule,Stats]}
+const views={PATIENT:[Booking,Visits,Visits],DOCTOR:[Visits,Visits],ADMIN:[Schedule,Stats,Reviews]}
 const routes=[{path:'/login',component:Login},{path:'/',component:Home}]
 for(const [role,pages] of Object.entries(views)){
   pages.forEach((component,i)=>routes.push({path:'/'+role.toLowerCase()+'/'+(i+1),component,meta:{role,title:roles[role][i+1],index:i+1}}))

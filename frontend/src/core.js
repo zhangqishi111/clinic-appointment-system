@@ -6,7 +6,7 @@ import {ElMessage, ElMessageBox} from 'element-plus'
 export const roles = {
   PATIENT:['患者','门诊预约','我的预约','就诊记录'],
   DOCTOR:['医生','接诊清单','病历管理'],
-  ADMIN:['管理员','排班管理','预约统计']
+  ADMIN:['管理员','排班管理','预约统计','医生审核']
 }
 export const statuses={BOOKED:'待接诊',COMPLETED:'已完成',CANCELLED:'已取消'}
 export const useAuth=defineStore('auth',()=>({user:ref(null)}))
