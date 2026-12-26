@@ -40,7 +40,7 @@ onUnmounted(()=>{clearInterval(timer);window.removeEventListener('focus',check)}
 <div class="title" v-if="route.meta.title"><div><small>青禾门诊　/　{{roles[role][0]}}端</small><h1>{{route.meta.title}}</h1></div></div>
 <router-view :key="route.path"/>
 </main>
-<footer>青禾门诊 · 课程演示系统　|　仅使用模拟数据　·　北京时间</footer>
+<footer>青禾门诊 · 课程演示系统</footer>
 </template>
 <router-view v-else-if="route.path==='/login'"/>
 </el-config-provider>

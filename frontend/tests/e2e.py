@@ -32,10 +32,16 @@ def login(name):
         page.locator('input[type=password]').fill('invalid')
         click(page,'登录系统')
         expect(page.locator('.error')).not_to_be_empty()
-    click(page,name)
+    expect(page.locator('.choices button')).to_have_text(['患者','医生','管理员'])
+    expect(page.locator('.entry p,.entry small,.entry footer')).to_have_count(0)
+    if name=='王患者':
+        page.locator('input[autocomplete=username]').fill('patient_demo_3')
+    else:
+        click(page,name)
     page.locator('input[type=password]').fill(password)
     click(page,'登录系统')
     page.locator('.hero').wait_for()
+    expect(page.locator('footer')).to_have_text('青禾门诊 · 课程演示系统')
     page.locator('.metrics').wait_for()
     print('PASS login',name)
     return page

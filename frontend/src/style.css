@@ -41,8 +41,6 @@ label>.el-input{display:inline-flex;--el-input-height:49px}
 .entry .el-button{width:100%;height:49px;font-size:16px;letter-spacing:2px}
 .entry .el-button .icon{margin-left:10px}
 .error{min-height:36px;color:#b64638;padding-top:5px;font-size:14px}
-.entry small{text-align:center;margin-top:17px}
-.entry footer{position:absolute;bottom:0}
 .mobile{display:none}
 header{background:white;border-bottom:1px solid var(--line)}
 .wrap{width:min(1160px,92%);margin:auto}

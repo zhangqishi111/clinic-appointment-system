@@ -7,7 +7,7 @@
 1. 按仓库根目录 README 及 backend/docs/visit-records.md 初始化 MySQL 和 MongoDB。用 Python 虚拟环境进入 backend，设置好 .env 的 DEMO_AUTH、DEMO_PASSWORD、SECRET_KEY 和数据库连接。
 2. 在 backend 运行 `python -m flask --app app visits init-db`，然后运行 `python -m flask --app app run --host 127.0.0.1 --port 5002`。
 3. 安装 Node.js 22.12 以上的 22.x 版本。进入 frontend，首次执行 `npm ci`，以后执行 `npm run dev`。打开 http://127.0.0.1:5173/login 。前端把 /api 转发至本机 5002，若调整后端端口请同步修改 vite.config.js。
-4. 登录页可选择 patient_demo、patient_demo_3、doctor_demo 和 admin_demo。密码使用后端本地配置的 DEMO_PASSWORD。身份由后端会话确定。多个普通标签页共享 Cookie，演示时请退出后切换账号，或使用独立浏览器配置文件。
+4. 登录页可快捷选择患者、医生和管理员。王患者账号 patient_demo_3 需手动输入。密码使用后端本地配置的 DEMO_PASSWORD。身份由后端会话确定。多个普通标签页共享 Cookie，演示时请退出后切换账号，或使用独立浏览器配置文件。
 
 运行 `npm run build` 生成 dist。部署时将 /api 反向代理给 Flask，其他前端路由回退至 index.html。请勿打包 .env、node_modules、虚拟环境和本地数据库目录。
 
