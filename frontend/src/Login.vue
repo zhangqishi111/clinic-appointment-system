@@ -5,8 +5,9 @@ const registering=ref(false)
 function registered(username){name.value=username;password.value='';error.value='';registering.value=false}
 import {useRouter} from 'vue-router'
 import {useAuth,post} from './core'
-const accounts=[['患者','patient_demo'],['医生','doctor_demo'],['管理员','admin_demo']]
-const name=ref('patient_demo'),password=ref(''),error=ref(''),busy=ref(false)
+const roles=['患者','医生','管理员']
+const selectedRole=ref('患者')
+const name=ref(''),password=ref(''),error=ref(''),busy=ref(false)
 const auth=useAuth(),router=useRouter()
 async function login(){
   if(busy.value)return
@@ -30,7 +31,7 @@ async function login(){
 <form v-else @submit.prevent="login">
 <div class="brand mobile"><img src="./logo.svg" alt="">青禾门诊</div>
 <h1>欢迎登录</h1>
-<div class="choices"><button type="button" v-for="[label,id] in accounts" :key="id" :aria-pressed="name===id" @click="name=id;error=''">{{label}}</button></div>
+<div class="choices"><button type="button" v-for="role in roles" :key="role" :aria-pressed="selectedRole===role" @click="selectedRole=role;error=''">{{role}}</button></div>
 <label>账号<el-input v-model="name" autocomplete="username" placeholder="请输入账号" @input="error=''"><template #prefix><Icon name="User"/></template></el-input></label>
 <label>密码<el-input v-model="password" type="password" show-password autocomplete="current-password" placeholder="请输入密码" @input="error=''"><template #prefix><Icon name="Lock"/></template></el-input></label>
 <div class="error" role="alert">{{error}}</div>
