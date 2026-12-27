@@ -4,7 +4,7 @@
 
 ## 联调顺序
 
-1. 新库按顺序执行 `schema.sql` 和 `seed.sql`。已有完整六表的库先选中业务库，再执行 `registration.sql` 补建申请表，保留原记录。
+1. 新库按顺序执行 `schema.sql` 和 `seed.sql`。已有完整六表的库先选中业务库，再执行 `registration.sql` 补建申请表，保留原记录。旧库若仍允许患者手机号为空，先核实并补齐缺失号码，再执行一次 [require_patient_phone.sql](../../backend/sql/require_patient_phone.sql)。注册请求与响应保持不变。
 2. 在新演示库执行 `verify.sql` 核对五组结果。业务操作后单独复查第五项，正常结果为 `roleProfileMismatches = 0`、`violatingUserIds = []`。
 3. 组员 4 验证待审、驳回、换账号重申和批准后登录。审核路径传账号 `userId`，安排出诊传医生档案 `doctorId`。组员 3 沿用预约 `appointmentId` 关联就诊记录。
 4. 组长合并时同时保留注册功能与配套验收。组员 2 的容量重算仍在 `booking_store.py`，注册事务复用同一事务工具。

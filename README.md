@@ -33,6 +33,8 @@ SOURCE backend/sql/verify.sql
 
 **已有完整六表的库**请先选中业务库，执行 `SOURCE backend/sql/registration.sql` 补建申请表，再运行新版验收或使用普通账号登录。已有数据无需重导。第五项验收要求待审和已驳回的医生账号没有医生档案，审核通过后有一份医生档案。预置医生无需申请。完整判断规则见[字段契约](backend/docs/mysql-contract.md)。
 
+**患者手机号升级**　新库已包含必填约束。若旧库的 `patients.phone` 仍允许为空，请先选中业务库，用[升级脚本](backend/sql/require_patient_phone.sql)中的首条查询检查缺失号码，核实并补齐后执行一次 `SOURCE backend/sql/require_patient_phone.sql`。脚本不代填号码。患者注册仍需提供 11 位手机号，不同患者可共用联系电话。
+
 与组员 3 联调时，`1003` 应为 `patient_demo_3`（王患者）、排班 `104`（09:30–10:00）。如果之前导入过 `4fc8e6e` 的样例，重复执行种子脚本不会变更归属，请在新的演示库初始化，并让双方连接同一库。不要混用两个分支的建表脚本。
 
 ## 🔧 本地启动（Windows PowerShell）

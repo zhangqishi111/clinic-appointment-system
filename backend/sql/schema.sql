@@ -27,10 +27,11 @@ CREATE TABLE IF NOT EXISTS departments (
 CREATE TABLE IF NOT EXISTS patients (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     user_id BIGINT UNSIGNED NOT NULL,
-    phone VARCHAR(32) NULL,
+    phone VARCHAR(32) NOT NULL,
     created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (id),
     UNIQUE KEY uk_patients_user (user_id),
+    CONSTRAINT chk_patients_phone CHECK (CHAR_LENGTH(TRIM(phone)) > 0),
     CONSTRAINT fk_patients_user
         FOREIGN KEY (user_id) REFERENCES users(id)
         ON UPDATE CASCADE ON DELETE RESTRICT

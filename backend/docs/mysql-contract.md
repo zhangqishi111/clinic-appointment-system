@@ -33,7 +33,7 @@
 | --- | --- | --- |
 | id | BIGINT | 患者主键 |
 | user_id | BIGINT | 唯一关联 `users.id` |
-| phone | VARCHAR(32) | 数据库可为空，患者注册时必填 11 位手机号 |
+| phone | VARCHAR(32) | 非空，去除首尾空格后长度大于零。注册接口校验 11 位手机号，不同患者可共用号码 |
 
 ### departments
 

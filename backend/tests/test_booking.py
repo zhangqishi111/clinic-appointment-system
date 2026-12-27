@@ -186,7 +186,9 @@ class BookingTests(unittest.TestCase):
             conn.begin()
             try:
                 # 覆盖管理员带档案、双重绑定、角色错配及完全缺档。
-                cur.execute("INSERT INTO patients (user_id) VALUES (3), (2)")
+                cur.execute("""
+                    INSERT INTO patients (user_id, phone) VALUES (3, '13800000006'), (2, '13800000007')
+                """)
                 cur.execute("UPDATE users SET role = 'PATIENT' WHERE id = 8")
                 cur.execute("UPDATE users SET role = 'DOCTOR' WHERE id = 1")
                 cur.execute("""

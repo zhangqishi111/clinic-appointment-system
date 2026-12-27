@@ -122,7 +122,7 @@ users(
 patients(
     id PK,
     user_id FK -> users.id UK NOT NULL,
-    phone,
+    phone NOT NULL CHECK (CHAR_LENGTH(TRIM(phone)) > 0),
     created_at NOT NULL
 )
 

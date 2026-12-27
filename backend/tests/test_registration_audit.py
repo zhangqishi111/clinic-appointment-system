@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dotenv import load_dotenv
+from pymysql import MySQLError
 
 from app import create_app
 from app.databases import connect_mysql
@@ -48,6 +49,18 @@ class RegistrationAuditTests(unittest.TestCase):
             result = cur.fetchone()
         self.assertCountEqual(json.loads(result["violatingUserIds"]), expected)
         self.assertEqual(result["roleProfileMismatches"], len(expected))
+
+    def test_patient_phone_required_but_not_unique(self):
+        self.db.begin()
+        self.addCleanup(self.db.rollback)
+        with self.db.cursor() as cur:
+            for invalid, code in [(None, 1048), ("", 3819), ("   ", 3819)]:
+                with self.subTest(phone=invalid):
+                    with self.assertRaises(MySQLError) as error:
+                        cur.execute("UPDATE patients SET phone=%s WHERE id=1", (invalid,))
+                    self.assertEqual(error.exception.args[0], code)
+            cur.execute("UPDATE patients SET phone='13900001234' WHERE id IN (1, 2)")
+            self.assertEqual(cur.rowcount, 2)
 
     def test_registration_and_review_lifecycle(self):
         client = self.app.test_client()

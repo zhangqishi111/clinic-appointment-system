@@ -28,7 +28,10 @@ def populate(cur):
         VALUES (%s,%s,%s,%s,%s)
     """, [(i, f"user{i}", "disabled", "PATIENT" if i <= PATIENTS else "DOCTOR", f"模拟用户{i}")
           for i in range(1, PATIENTS + DOCTORS + 1)])
-    cur.execute("INSERT INTO patients (id,user_id) SELECT id,id FROM users WHERE role='PATIENT'")
+    cur.execute("""
+        INSERT INTO patients (id,user_id,phone)
+        SELECT id,id,CONCAT('138', LPAD(id, 8, '0')) FROM users WHERE role='PATIENT'
+    """)
     cur.executemany("""
         INSERT INTO doctors (id,user_id,department_id,license_no,title)
         VALUES (%s,%s,%s,%s,%s)
