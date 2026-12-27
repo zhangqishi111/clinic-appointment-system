@@ -34,10 +34,18 @@ def login(name):
         expect(page.locator('.error')).not_to_be_empty()
     expect(page.locator('.choices button')).to_have_text(['患者','医生','管理员'])
     expect(page.locator('.entry p,.entry small,.entry footer')).to_have_count(0)
-    if name=='王患者':
-        page.locator('input[autocomplete=username]').fill('patient_demo_3')
-    else:
-        click(page,name)
+    account_input = page.locator('input[autocomplete=username]')
+    expect(account_input).to_have_value('')
+    if name != '王患者':
+        click(page, name)
+        expect(account_input).to_have_value('')
+    usernames = {
+        '患者': 'patient_demo',
+        '王患者': 'patient_demo_3',
+        '医生': 'doctor_demo',
+        '管理员': 'admin_demo',
+    }
+    account_input.fill(usernames[name])
     page.locator('input[type=password]').fill(password)
     click(page,'登录系统')
     page.locator('.hero').wait_for()
