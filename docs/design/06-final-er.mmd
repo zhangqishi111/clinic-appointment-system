@@ -1,13 +1,16 @@
 erDiagram
     accTitle: 门诊预约与就诊记录 E-R 图
-    accDescr: 患者预约医生排班，每条预约通过字符串 appointmentId 关联至多一份就诊记录。
-    USER_ACCOUNT ||--o| PATIENT : has_profile
-    USER_ACCOUNT ||--o| DOCTOR : has_profile
-    DEPARTMENT ||--o{ DOCTOR : contains
-    DOCTOR ||--o{ SCHEDULE : publishes
-    PATIENT ||--o{ APPOINTMENT : creates
-    SCHEDULE ||--o{ APPOINTMENT : accepts
-    APPOINTMENT ||--o| VISIT_RECORD : references
+    accDescr: 账号提交医生申请，管理员审核通过后建立医生档案。患者预约排班，每条预约至多对应一份就诊记录。
+    USER_ACCOUNT ||..o| PATIENT : patient_profile
+    USER_ACCOUNT ||..o| DOCTOR : doctor_profile
+    USER_ACCOUNT ||--o| DOCTOR_APPLICATION : submits
+    USER_ACCOUNT |o..o{ DOCTOR_APPLICATION : reviews
+    DEPARTMENT ||..o{ DOCTOR_APPLICATION : requested_department
+    DEPARTMENT ||..o{ DOCTOR : contains
+    DOCTOR ||..o{ SCHEDULE : publishes
+    PATIENT ||..o{ APPOINTMENT : creates
+    SCHEDULE ||..o{ APPOINTMENT : accepts
+    APPOINTMENT ||..o| VISIT_RECORD : references
 
     USER_ACCOUNT {
         bigint id PK
@@ -24,6 +27,18 @@ erDiagram
     DEPARTMENT {
         bigint id PK
         varchar name UK
+    }
+    DOCTOR_APPLICATION {
+        bigint user_id PK, FK
+        bigint department_id FK
+        varchar license_no
+        varchar title
+        enum status
+        datetime applied_at
+        bigint reviewed_by FK
+        datetime reviewed_at
+        varchar reason
+        varchar active_license UK
     }
     DOCTOR {
         bigint id PK
@@ -51,6 +66,7 @@ erDiagram
         datetime created_at
         datetime cancelled_at
         datetime completed_at
+        bigint active_schedule_id
     }
     VISIT_RECORD {
         string appointmentId UK
