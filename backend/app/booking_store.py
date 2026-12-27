@@ -137,17 +137,25 @@ def update_schedule(cur, key, total, enabled):
             invalid_state("医生已停用")
         check_overlap(cur, doctor, row["schedule_date"], row["start_time"], row["end_time"], key)
 
-    occupied = row["total_slots"] - row["remaining_slots"]
+    # 预约写操作也先锁同一排班。调容量时按此时的明细重新计算余量。
     if total is None:
         total = row["total_slots"]
-    if total < occupied:
-        invalid_state("新总号源不能少于已占用号源")
+        remaining = row["remaining_slots"]
+    else:
+        cur.execute("""
+            SELECT COUNT(*) AS occupied FROM appointments
+            WHERE schedule_id = %s AND status IN ('BOOKED', 'COMPLETED')
+        """, (key,))
+        occupied = cur.fetchone()["occupied"]
+        if total < occupied:
+            invalid_state("新总号源不能少于已占用号源")
+        remaining = total - occupied
     if enabled is None:
         enabled = row["enabled"]
     cur.execute("""
         UPDATE schedules SET total_slots = %s, remaining_slots = %s, enabled = %s
         WHERE id = %s
-    """, (total, total - occupied, enabled, key))
+    """, (total, remaining, enabled, key))
     return list_schedules(cur, {"s.id": key})[0]
 
 
